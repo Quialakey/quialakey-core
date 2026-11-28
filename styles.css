@@ -4273,9 +4273,10 @@ body.is-moving-key .photo-hover {
 
   .header-utility {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1fr);
-    gap: 6px;
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, 1.45fr) minmax(max-content, 1fr);
+    gap: 8px;
     align-items: center;
+    padding-inline: 8px;
   }
 
   .agency-identity {
@@ -4285,7 +4286,7 @@ body.is-moving-key .photo-hover {
   .agency-sign-out,
   .agency-name-label,
   .agency-site-link {
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.2;
   }
 
@@ -4413,7 +4414,7 @@ body.is-moving-key .photo-hover {
   .agency-sign-out,
   .agency-name-label,
   .agency-site-link {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 

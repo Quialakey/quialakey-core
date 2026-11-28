@@ -187,9 +187,16 @@ async function main() {
     const agencyNameBounds = await page.locator("#agencyNameLabel").boundingBox();
     const siteBounds = await page.locator(".agency-site-link").boundingBox();
     assert.ok(signOutBounds && agencyNameBounds && siteBounds);
-    assert.ok(signOutBounds.x >= 0 && siteBounds.x + siteBounds.width <= 320);
+    assert.ok(signOutBounds.x >= 26 && siteBounds.x + siteBounds.width <= 294);
     assert.ok(signOutBounds.x + signOutBounds.width <= agencyNameBounds.x);
     assert.ok(agencyNameBounds.x + agencyNameBounds.width <= siteBounds.x);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileLabelsFit = await page.evaluate(() => ["#agencySignOutBtn", "#agencyNameLabel", ".agency-site-link"]
+      .every((selector) => {
+        const element = document.querySelector(selector);
+        return element.scrollWidth <= element.clientWidth + 1;
+      }));
+    assert.equal(mobileLabelsFit, true);
     assert.equal(await page.locator(".agency-site-link").getAttribute("href"), "https://www.quialakey.com/");
     await page.locator("#agencySignOutBtn").click();
     await page.locator("#accessLock").waitFor({ state: "visible" });
