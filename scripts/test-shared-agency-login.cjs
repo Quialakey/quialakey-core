@@ -173,6 +173,14 @@ async function main() {
     }));
     assert.deepEqual(identityStyles[0], identityStyles[1]);
     assert.deepEqual(identityStyles[1], identityStyles[2]);
+    await page.setViewportSize({ width: 1920, height: 900 });
+    const desktopHeader = await page.locator(".topbar").boundingBox();
+    const desktopTitle = await page.locator("#appTitle").boundingBox();
+    const desktopSite = await page.locator(".agency-site-link").boundingBox();
+    const desktopArchives = await page.locator("#archivesTabBtn").boundingBox();
+    assert.ok(desktopHeader && desktopTitle && desktopSite && desktopArchives);
+    assert.ok(desktopHeader.height < 100, "Desktop header must not gain an extra row");
+    assert.ok(desktopSite.y + desktopSite.height <= desktopArchives.y);
     await page.setViewportSize({ width: 320, height: 700 });
     const signOutBounds = await page.locator("#agencySignOutBtn").boundingBox();
     const agencyNameBounds = await page.locator("#agencyNameLabel").boundingBox();

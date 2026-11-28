@@ -495,15 +495,18 @@ button {
 }
 
 .topbar {
+  position: relative;
   display: grid;
   grid-template-columns: 330px minmax(0, 1fr) 260px;
   align-items: center;
   column-gap: 24px;
-  row-gap: 14px;
 }
 
 .header-utility {
-  grid-column: 1 / -1;
+  position: absolute;
+  top: -14px;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4204,6 +4207,10 @@ body.is-moving-key .photo-hover {
     grid-template-columns: 1fr;
     align-items: stretch;
     row-gap: 14px;
+  }
+
+  .header-utility {
+    position: static;
   }
 
   .topbar > .header-utility,
