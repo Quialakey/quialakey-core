@@ -38,7 +38,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261128-11";
+const appBuildVersion = "20261128-12";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -3717,7 +3717,17 @@ async function loadStorageFromCloud(options = {}) {
       if (legacyKeyRowsError) throw legacyKeyRowsError;
       const cloudBaseRows = Array.isArray(data) ? [...data] : [];
       if (!cloudBaseRows.length && (!Array.isArray(legacyKeyRows) || !legacyKeyRows.length) && !slotRows.length) {
-        if (shouldMigrateLegacyStorage || sharedProjectMode) {
+        if (sharedProjectMode) {
+          const { data: readyRow, error: readyError } = await supabaseClient
+            .from("app_state")
+            .select("key")
+            .eq("key", sharedAgencyReadyKey)
+            .maybeSingle();
+          if (readyError || !readyRow) {
+            console.warn("Supabase initial load returned no validated agency state; cloud writes remain locked.");
+            return;
+          }
+        } else if (shouldMigrateLegacyStorage) {
           console.warn("Supabase initial load returned no app state rows; cloud writes remain locked.");
           return;
         }

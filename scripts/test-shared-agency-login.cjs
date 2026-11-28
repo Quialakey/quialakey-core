@@ -210,15 +210,13 @@ async function main() {
       agency_id: "agency-other", key: "quialakey-shared-ready-v1",
       value: { validatedAt: "2026-11-27" }, updated_at: "2026-11-27T09:00:00Z",
     });
-    rows.set("cles-cloud-sync-heartbeat-v1", {
-      agency_id: "agency-other", key: "cles-cloud-sync-heartbeat-v1",
-      value: { version: "test" }, updated_at: "2026-11-27T09:00:00Z",
-    });
+    rows.delete("cles-cloud-sync-heartbeat-v1");
     await page.locator("#accessAgencyCodeInput").fill("OTHER-42");
     await page.locator("#accessCodeInput").fill("correct-password");
     await page.locator("#accessForm button[type=submit]").click();
     await page.waitForFunction(() => hasCompletedInitialCloudLoad, null, { timeout: 15000 });
     assert.equal(await page.evaluate(() => agencyId), "agency-other");
+    assert.equal(rows.get("cles-cloud-sync-heartbeat-v1")?.agency_id, "agency-other");
     const otherRequests = requests.filter((entry) => entry.url.includes("agency_id=eq.agency-other"));
     assert.ok(otherRequests.length > 0, "Second agency must use its own rows");
     await page.reload();
