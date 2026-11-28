@@ -167,17 +167,21 @@ async function main() {
     assert.equal(JSON.parse(write.body).agency_id, "agency-test");
     assert.equal(new URL(write.url).searchParams.get("on_conflict"), "agency_id,key");
     assert.equal(await page.locator("#agencySignOutBtn").isVisible(), true);
-    const identityStyles = await page.evaluate(() => ["#agencySignOutBtn", "#agencyNameLabel"].map((selector) => {
+    const identityStyles = await page.evaluate(() => ["#agencySignOutBtn", "#agencyNameLabel", ".agency-site-link"].map((selector) => {
       const style = getComputedStyle(document.querySelector(selector));
       return ["fontFamily", "fontSize", "fontWeight", "lineHeight", "paddingBottom", "borderBottomWidth", "borderBottomStyle", "color"].map((property) => style[property]);
     }));
     assert.deepEqual(identityStyles[0], identityStyles[1]);
+    assert.deepEqual(identityStyles[1], identityStyles[2]);
     await page.setViewportSize({ width: 320, height: 700 });
     const signOutBounds = await page.locator("#agencySignOutBtn").boundingBox();
     const agencyNameBounds = await page.locator("#agencyNameLabel").boundingBox();
-    assert.ok(signOutBounds && agencyNameBounds);
-    assert.ok(signOutBounds.x >= 0 && agencyNameBounds.x + agencyNameBounds.width <= 320);
+    const siteBounds = await page.locator(".agency-site-link").boundingBox();
+    assert.ok(signOutBounds && agencyNameBounds && siteBounds);
+    assert.ok(signOutBounds.x >= 0 && siteBounds.x + siteBounds.width <= 320);
     assert.ok(signOutBounds.x + signOutBounds.width <= agencyNameBounds.x);
+    assert.ok(agencyNameBounds.x + agencyNameBounds.width <= siteBounds.x);
+    assert.equal(await page.locator(".agency-site-link").getAttribute("href"), "https://www.quialakey.com/");
     await page.locator("#agencySignOutBtn").click();
     await page.locator("#accessLock").waitFor({ state: "visible" });
 
