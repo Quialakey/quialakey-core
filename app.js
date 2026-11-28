@@ -38,7 +38,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261128-9";
+const appBuildVersion = "20261128-10";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -8991,7 +8991,7 @@ function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, emb
     page.append(section);
   });
   const stampGroup = element("section", "receipt-stamp-group");
-  stampGroup.append(element("strong", "receipt-stamp-label", "Cachet de l'agence :"),
+  stampGroup.append(element("strong", "receipt-stamp-label", "Signature de l'agence :"),
     element("div", "receipt-stamp"));
   page.append(stampGroup);
   const footer = element("footer", "receipt-footer");

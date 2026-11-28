@@ -340,7 +340,7 @@ async function main() {
         const padding = parseFloat(getComputedStyle(item).paddingBottom);
         return padding >= 3 && padding <= 5;
       })), true);
-    assert.equal(await returnReceipt.locator(".receipt-stamp-label").textContent(), "Cachet de l'agence :");
+    assert.equal(await returnReceipt.locator(".receipt-stamp-label").textContent(), "Signature de l'agence :");
     assert.equal(await returnReceipt.locator(".receipt-stamp-label").evaluate((label) =>
       getComputedStyle(label).textDecorationLine.includes("underline")), true);
     assert.equal(await returnReceipt.locator(".receipt-stamp-hint").count(), 0);
