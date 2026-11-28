@@ -140,12 +140,13 @@ async function main() {
     await page.locator("#accessAgencyCodeInput").fill("OTHER");
     await page.locator("#accessCodeInput").fill("correct-password");
     await page.locator("#accessForm button[type=submit]").click();
-    assert.equal(await page.locator("#accessError").isVisible(), true);
+    await page.locator("#accessError").waitFor({ state: "visible" });
     assert.equal(await page.evaluate(() => window.__authAttempts?.length || 0), 0);
     await page.locator("#accessAgencyCodeInput").fill("TEST-42");
     await page.locator("#accessCodeInput").fill("wrong-password");
+    await page.locator("#accessError").evaluate((element) => { element.hidden = true; });
     await page.locator("#accessForm button[type=submit]").click();
-    assert.equal(await page.locator("#accessError").isVisible(), true);
+    await page.locator("#accessError").waitFor({ state: "visible" });
     assert.equal(requests.length, 0);
     await page.locator("#accessCodeInput").fill("correct-password");
     await page.locator("#accessForm button[type=submit]").click();
@@ -244,6 +245,15 @@ async function main() {
     await page.waitForFunction(() => hasCompletedInitialCloudLoad, null, { timeout: 15000 });
     assert.equal(await page.locator("#accessLock").isVisible(), false);
     assert.equal(await page.evaluate(() => window.__rememberedLoginWasShown), false);
+    await page.route("**/app-version.json*", (route) => route.fulfill({
+      status: 200, contentType: "application/json", body: '{"version":"20261128-test-new"}',
+    }));
+    await page.reload();
+    await page.waitForURL((currentUrl) => currentUrl.searchParams.get("v") === "20261128-test-new");
+    assert.equal(await page.locator("#accessLock").isVisible(), false);
+    await page.waitForFunction(() => hasCompletedInitialCloudLoad, null, { timeout: 15000 });
+    assert.equal(await page.evaluate(() => window.__rememberedLoginWasShown), false);
+    await page.unroute("**/app-version.json*");
     await page.evaluate(() => localStorage.setItem('test-auth-rpc-fail', '1'));
     await page.reload();
     await page.locator('#retryInitialLoadBtn').waitFor({ state: 'visible' });

@@ -1,6 +1,6 @@
 const workerUrl = new URL(self.location.href);
 const agencyCacheId = String(workerUrl.searchParams.get("agency") || "default-agency").replace(/[^a-z0-9-]/gi, "-");
-const appVersion = "20261128-7";
+const appVersion = "20261128-8";
 const runtimeCachePrefix = `quialakey-runtime-${agencyCacheId}-`;
 const runtimeCacheName = `${runtimeCachePrefix}${appVersion}`;
 const workerBaseUrl = new URL("./", self.location.href);
@@ -110,31 +110,18 @@ async function serveNavigation(request, url, event) {
   const rootRequest = new Request(getScopedUrl("./"));
   const isRootPage = url.pathname === workerBaseUrl.pathname ||
     url.pathname === new URL("index.html", workerBaseUrl).pathname;
-  const cached = (await cache.match(request)) || (isRootPage ? await cache.match(rootRequest) : null);
-  const refresh = fetchWithTimeout(request)
-    .then(async (response) => {
-      if (response?.ok) {
-        await cache.put(request, response.clone());
-        if (isRootPage) await cache.put(rootRequest, response.clone());
-      }
+  try {
+    const response = await fetchWithTimeout(request);
+    if (response?.ok) {
+      await cache.put(request, response.clone());
+      if (isRootPage) await cache.put(rootRequest, response.clone());
       return response;
-    })
-    .catch(() => null);
-
-  if (url.searchParams.has("v")) {
-    const response = await refresh;
-    if (response) return response;
-    if (cached) return cached;
-    throw new Error("Page indisponible.");
+    }
+  } catch {
+    // Keep the installed page available without a network connection.
   }
-
-  if (cached) {
-    event.waitUntil(refresh);
-    return cached;
-  }
-
-  const response = await refresh;
-  if (response) return response;
+  const cached = (await cache.match(request)) || (isRootPage ? await cache.match(rootRequest) : null);
+  if (cached) return cached;
   throw new Error("Page indisponible.");
 }
 

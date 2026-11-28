@@ -10,7 +10,7 @@ async function main() {
   const base = "https://example.test/tableau/";
   const cacheEntries = new Map();
   const cache = {
-    match: async (request) => cacheEntries.get(request.url),
+    match: async (request) => cacheEntries.get(request.url)?.clone(),
     put: async (request, response) => cacheEntries.set(request.url, response.clone()),
   };
   const requestedUrls = [];
@@ -49,9 +49,15 @@ async function main() {
     /Page indisponible/);
 
   context.fetch = async () => new Response("<main>nouveau tableau</main>", { status: 200 });
+  const freshRoot = await context.serveNavigation(rootRequest, new URL(rootRequest.url), { waitUntil() {} });
+  assert.equal(await freshRoot.text(), "<main>nouveau tableau</main>");
+  assert.equal(await (await cache.match(rootRequest)).text(), "<main>nouveau tableau</main>");
   const indexRequest = new Request(`${base}index.html?v=${version}`);
   await context.serveNavigation(indexRequest, new URL(indexRequest.url), { waitUntil() {} });
   assert.equal(await (await cache.match(rootRequest)).text(), "<main>nouveau tableau</main>");
+  context.fetch = async () => { throw new Error("offline"); };
+  const offlineRoot = await context.serveNavigation(rootRequest, new URL(rootRequest.url), { waitUntil() {} });
+  assert.equal(await offlineRoot.text(), "<main>nouveau tableau</main>");
   console.log("Versioned assets and receipt navigation keep the table cache intact.");
 }
 

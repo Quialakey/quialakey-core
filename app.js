@@ -38,7 +38,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261128-7";
+const appBuildVersion = "20261128-8";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -12390,6 +12390,7 @@ cloudSleepOverlay?.addEventListener("click", (event) => {
 });
 
 async function initializeApp() {
+  if (await ensureFreshPublishedAppVersion()) return;
   if (sharedProjectMode) {
     try {
       await restoreRememberedAgency();
@@ -12431,7 +12432,6 @@ async function initializeApp() {
   updateTileViewToggle();
   updateUndoButton();
   render();
-  if (await ensureFreshPublishedAppVersion()) return;
   resetLegacySyncMetadataIfNeeded();
   restoreKeyInfoSessionDraft();
   keys = loadKeys();
