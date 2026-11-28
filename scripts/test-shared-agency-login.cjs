@@ -157,6 +157,11 @@ async function main() {
     assert.equal(JSON.parse(write.body).agency_id, "agency-test");
     assert.equal(new URL(write.url).searchParams.get("on_conflict"), "agency_id,key");
     assert.equal(await page.locator("#agencySignOutBtn").isVisible(), true);
+    const identityStyles = await page.evaluate(() => ["#agencySignOutBtn", "#agencyNameLabel"].map((selector) => {
+      const style = getComputedStyle(document.querySelector(selector));
+      return ["fontFamily", "fontSize", "fontWeight", "lineHeight", "paddingBottom", "borderBottomWidth", "borderBottomStyle", "color"].map((property) => style[property]);
+    }));
+    assert.deepEqual(identityStyles[0], identityStyles[1]);
     await page.setViewportSize({ width: 320, height: 700 });
     const signOutBounds = await page.locator("#agencySignOutBtn").boundingBox();
     const agencyNameBounds = await page.locator("#agencyNameLabel").boundingBox();
