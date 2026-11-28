@@ -38,7 +38,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261128-4";
+const appBuildVersion = "20261128-5";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -920,7 +920,8 @@ let sharedAgencySession = null;
 let nextSharedSessionCheckAt = 0;
 let resolveSharedAgencyLogin = null;
 let sharedAgencyLoginPromise = null;
-let sharedInitialCloudLoading = sharedProjectMode && Boolean(getRememberedAgencyLogin());
+let rememberedAgencyRestorePending = sharedProjectMode && Boolean(getRememberedAgencyLogin());
+let sharedInitialCloudLoading = rememberedAgencyRestorePending;
 let didAttemptRememberedAgencyRestore = false;
 let sharedAuthClientPersistence = null;
 let selectedArchiveRecord = null;
@@ -1050,7 +1051,7 @@ function hideAccessLock() {
 }
 
 function updateAccessLockState() {
-  if (sharedProjectMode && sharedInitialCloudLoading) {
+  if (sharedProjectMode && (sharedInitialCloudLoading || rememberedAgencyRestorePending)) {
     document.body.classList.remove("is-access-locked");
     document.body.classList.add("is-access-loading");
     if (accessLock) accessLock.hidden = true;
@@ -1128,6 +1129,7 @@ async function restoreRememberedAgency() {
     selectSharedAgency(agencyLogins[code]);
     sharedAgencySession = data.session;
     sharedInitialCloudLoading = true;
+    rememberedAgencyRestorePending = false;
   } catch (error) {
     if (error.retryable || !["Session absente.", "Session non autorisée."].includes(error.message)) {
       didAttemptRememberedAgencyRestore = false;
@@ -1138,11 +1140,15 @@ async function restoreRememberedAgency() {
     sharedAuthClientPersistence = null;
     forgetRememberedAgency();
     sharedInitialCloudLoading = false;
+    rememberedAgencyRestorePending = false;
     updateAccessLockState();
   }
 }
 
 async function getSharedAgencyAccessToken() {
+  if (rememberedAgencyRestorePending && !sharedAgencySession) {
+    throw new Error("Connexion en cours.");
+  }
   const client = await getSharedAgencyAuthClient();
   const { data, error } = await client.auth.getSession();
   if (error || !data?.session?.access_token) {
@@ -1473,6 +1479,7 @@ async function ensureInitialCloudStateLoaded() {
 }
 
 function refreshCloudAfterForeground() {
+  if (sharedProjectMode && !sharedAgencySession) return;
   if (isReceiptPreviewOpen()) return;
   if (isPhotoImporting) return;
   if (isCloudSleeping) {
@@ -1505,6 +1512,7 @@ function queueStandaloneCloudRefresh(delay = 0) {
 }
 
 function requestAutomaticCloudRefresh(options = {}) {
+  if (sharedProjectMode && !sharedAgencySession) return;
   if (!supabaseClient || isCloudSleeping || isAppInBackground()) return;
   if (deferCloudRefreshDuringKeyWork()) return;
   const force = options.force !== false;

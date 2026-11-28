@@ -24,6 +24,16 @@ async function main() {
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
     const context = await browser.newContext({ serviceWorkers: "block" });
+    await context.addInitScript(() => {
+      window.__rememberedLoginWasShown = false;
+      new MutationObserver(() => {
+        const lock = document.querySelector('#accessLock');
+        if (lock && !lock.hidden && !document.body?.classList.contains('is-access-loading')
+          && localStorage.getItem('quialakey-remembered-agency-v1')) {
+          window.__rememberedLoginWasShown = true;
+        }
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+    });
     await context.route("**/agency-config.js*", (route) => route.fulfill({
       status: 200,
       contentType: "text/javascript",
@@ -218,8 +228,10 @@ async function main() {
     await page.reload();
     assert.equal(await page.locator('#startupLoading').isVisible(), true);
     assert.equal(await page.locator('#accessLock').isVisible(), false);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForFunction(() => hasCompletedInitialCloudLoad, null, { timeout: 15000 });
     assert.equal(await page.locator("#accessLock").isVisible(), false);
+    assert.equal(await page.evaluate(() => window.__rememberedLoginWasShown), false);
     await page.evaluate(() => localStorage.setItem('test-auth-rpc-fail', '1'));
     await page.reload();
     await page.locator('#retryInitialLoadBtn').waitFor({ state: 'visible' });
