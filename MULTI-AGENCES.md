@@ -4,7 +4,7 @@
 
 - `Quialakey/quialakey-core` contient le code commun.
 - `Quialakey/agence` publie https://quialakey.github.io/agence/ avec GitHub Actions.
-- Le projet Supabase `Agence` contient trois espaces distincts : `century21lesminimes` (code `3101`), `quialakeycentury21` (code `0000`) et `century21lestroisrivieres` (code `8101`). Son identifiant technique reste `fbvsgvdrdblxvmzutpjk`.
+- Le projet Supabase `Agence` contient trois espaces distincts : `century21lesminimes` (code `3101`), `quialakeycentury21` (code `0000`) et `century21lestroisrivieres` (code `8201`). Son identifiant technique reste `fbvsgvdrdblxvmzutpjk`.
 - `agency.json` definit les noms et codes publics. Il ne contient aucun mot de passe.
 - Supabase Auth cree des sessions anonymes ; `login_agency` verifie le mot de passe et les regles de la base limitent chaque session a son agence.
 
