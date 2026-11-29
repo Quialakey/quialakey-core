@@ -541,6 +541,7 @@ button {
 }
 .agency-name-label {
   min-width: 0;
+  text-decoration: none;
 }
 .agency-identity {
   display: flex;

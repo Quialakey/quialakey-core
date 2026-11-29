@@ -18,8 +18,8 @@
     <link rel="icon" type="image/png" sizes="838x838" href="quialakey-icon-20260908-1.png" />
     <link rel="shortcut icon" type="image/png" href="quialakey-icon-20260908-1.png" />
     <link rel="apple-touch-icon" sizes="838x838" href="quialakey-icon-20260908-1.png" />
-    <link rel="manifest" href="manifest.webmanifest?v=20261128-12" />
-    <link rel="stylesheet" href="styles.css?v=20261128-12" />
+    <link rel="manifest" href="manifest.webmanifest?v=20261129-1" />
+    <link rel="stylesheet" href="styles.css?v=20261129-1" />
     <style>
       /* Preserve this control when an older service worker serves cached CSS. */
       #keyDetailsToggleBtn {
@@ -116,7 +116,7 @@
           <div class="header-utility">
             <div class="agency-identity">
               <button id="agencySignOutBtn" class="agency-sign-out" type="button" hidden>Se déconnecter</button>
-              <p id="agencyNameLabel" class="agency-name-label">Agence</p>
+              <a id="agencyNameLabel" class="agency-name-label" target="_blank" rel="noopener noreferrer">Agence</a>
             </div>
             <a class="agency-site-link" href="https://www.quialakey.com/" target="_blank" rel="noopener noreferrer">quialakey.com</a>
           </div>
@@ -633,10 +633,10 @@
       </aside>
     </main>
 
-    <script src="agency-config.js?v=20261128-12"></script>
+    <script src="agency-config.js?v=20261129-1"></script>
     <script>
       (() => {
-        const fallbackVersion = "20261128-12";
+        const fallbackVersion = "20261129-1";
         let loadAttempts = 0;
         const loadApp = () => {
           loadAttempts += 1;

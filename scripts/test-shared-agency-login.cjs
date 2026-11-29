@@ -41,8 +41,8 @@ async function main() {
         agencyId: "agency-test", agencyName: "Century 21 Les Minimes",
         supabaseUrl: "https://shared-test.supabase.co", supabasePublishableKey: "sb_publishable_test",
         sharedProjectMode: true, agencyLogins: {
-          "TEST-42": { agencyId: "agency-test", agencyName: "Century 21 Les Minimes" },
-          "OTHER-42": { agencyId: "agency-other", agencyName: "Autre agence" }
+          "TEST-42": { agencyId: "agency-test", agencyName: "Century 21 Les Minimes", websiteUrl: "https://www.century21-minimes-toulouse.com/" },
+          "OTHER-42": { agencyId: "agency-other", agencyName: "Century 21 Les Trois Rivières", websiteUrl: "https://www.century21-ltr-bressols.com/" }
         }
       });`,
     }));
@@ -168,6 +168,8 @@ async function main() {
     assert.equal(JSON.parse(write.body).agency_id, "agency-test");
     assert.equal(new URL(write.url).searchParams.get("on_conflict"), "agency_id,key");
     assert.equal(await page.locator("#agencySignOutBtn").isVisible(), true);
+    assert.equal(await page.locator("#agencyNameLabel").getAttribute("href"), "https://www.century21-minimes-toulouse.com/");
+    assert.equal(await page.locator("#agencyNameLabel").getAttribute("target"), "_blank");
     const identityStyles = await page.evaluate(() => ["#agencySignOutBtn", "#agencyNameLabel", ".agency-site-link"].map((selector) => {
       const style = getComputedStyle(document.querySelector(selector));
       return ["fontFamily", "fontSize", "fontWeight", "lineHeight", "paddingBottom", "borderBottomWidth", "borderBottomStyle", "color"].map((property) => style[property]);
@@ -216,6 +218,7 @@ async function main() {
     await page.locator("#accessForm button[type=submit]").click();
     await page.waitForFunction(() => hasCompletedInitialCloudLoad, null, { timeout: 15000 });
     assert.equal(await page.evaluate(() => agencyId), "agency-other");
+    assert.equal(await page.locator("#agencyNameLabel").getAttribute("href"), "https://www.century21-ltr-bressols.com/");
     assert.equal(rows.get("cles-cloud-sync-heartbeat-v1")?.agency_id, "agency-other");
     const otherRequests = requests.filter((entry) => entry.url.includes("agency_id=eq.agency-other"));
     assert.ok(otherRequests.length > 0, "Second agency must use its own rows");

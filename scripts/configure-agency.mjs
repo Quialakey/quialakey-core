@@ -19,6 +19,16 @@ const sharedProjectMode = source.sharedProjectMode === true;
 const agencyLoginCode = String(source.agencyLoginCode || "").trim().toUpperCase();
 const agencyLogins = source.agencyLogins || null;
 
+function isValidAgencyWebsite(url) {
+  if (url === undefined) return true;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname) && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
 if (!agencyId) throw new Error("agencyId est obligatoire.");
 if (!agencyName) throw new Error("agencyName est obligatoire.");
 if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supabaseUrl)) {
@@ -34,7 +44,8 @@ if (agencyLogins && (!sharedProjectMode || typeof agencyLogins !== "object" || A
   || Object.keys(agencyLogins).length < 2 || Object.entries(agencyLogins).some(([code, login]) =>
     !/^[A-Z0-9-]{4,32}$/.test(code)
     || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(login?.agencyId || "")
-    || !String(login?.agencyName || "").trim()))) {
+    || !String(login?.agencyName || "").trim()
+    || !isValidAgencyWebsite(login?.websiteUrl)))) {
   throw new Error("agencyLogins doit contenir des codes, identifiants et noms valides.");
 }
 

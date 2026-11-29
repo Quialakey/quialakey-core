@@ -30,6 +30,7 @@ let agencyId =
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "default-agency";
 let configuredAgencyName = String(rawAgencyConfig.agencyName || "Agence").trim() || "Agence";
+let configuredAgencyWebsiteUrl = "";
 const shouldMigrateLegacyStorage = rawAgencyConfig.migrateLegacyStorage === true;
 let browserStorageNamespace = `quialakey:${agencyId}:`;
 const supabaseUrl = String(rawAgencyConfig.supabaseUrl || "").trim();
@@ -38,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261128-12";
+const appBuildVersion = "20261129-1";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -1103,6 +1104,7 @@ function forgetRememberedAgency() {
 function selectSharedAgency(selectedAgency) {
   agencyId = selectedAgency.agencyId;
   configuredAgencyName = selectedAgency.agencyName;
+  configuredAgencyWebsiteUrl = selectedAgency.websiteUrl || "";
   browserStorageNamespace = `quialakey:${agencyId}:`;
   appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
   keyInfoSessionDraftStorageKey = `${browserStorageNamespace}cles-key-info-draft-v1`;
@@ -4201,7 +4203,11 @@ function updateRegistryHeader() {
   const targetRegistry = activeRegistry === "location" ? "transaction" : "location";
   const targetConfig = registryConfig[targetRegistry];
   appTitleText.textContent = config.title;
-  if (agencyNameLabel) agencyNameLabel.textContent = tableSettings?.agencyName || "Agence";
+  if (agencyNameLabel) {
+    agencyNameLabel.textContent = tableSettings?.agencyName || "Agence";
+    if (configuredAgencyWebsiteUrl) agencyNameLabel.href = configuredAgencyWebsiteUrl;
+    else agencyNameLabel.removeAttribute("href");
+  }
   updateAccessLockTitle();
   document.title = "Quialakey";
   registryToggleBtn.textContent = config.toggleLabel;
