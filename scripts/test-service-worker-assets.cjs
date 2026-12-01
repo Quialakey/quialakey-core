@@ -7,6 +7,13 @@ async function main() {
   const root = path.resolve(__dirname, "..");
   const source = await fs.readFile(path.join(root, "sw.js"), "utf8");
   const { version } = JSON.parse(await fs.readFile(path.join(root, "app-version.json"), "utf8"));
+  const manifest = JSON.parse(await fs.readFile(path.join(root, "manifest.webmanifest"), "utf8"));
+  const sessionMigration = await fs.readFile(path.join(root, "quialakey-supabase-session-persistante.sql"), "utf8");
+  assert.equal(manifest.name, "Quialakey");
+  assert.equal(manifest.short_name, "Quialakey");
+  assert.match(sessionMigration, /where auth_user_id = \(select auth\.uid\(\)\)/);
+  assert.doesNotMatch(sessionMigration, /expires_at\s*>\s*now\(\)/);
+  assert.match(sessionMigration, /delete from public\.agency_sessions where agency_id = account\.agency_id/);
   const base = "https://example.test/tableau/";
   const cacheEntries = new Map();
   const cache = {

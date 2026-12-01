@@ -42,6 +42,7 @@ revoke all on public.agency_accounts from public, anon, authenticated;
 create table if not exists public.agency_sessions (
   auth_user_id uuid primary key references auth.users(id) on delete cascade,
   agency_id text not null references public.agency_accounts(agency_id) on delete cascade,
+  -- Conserve pour compatibilite ; l'acces suit la session Supabase, pas ce delai.
   expires_at timestamptz not null default (now() + interval '12 hours')
 );
 create index if not exists agency_sessions_agency_idx on public.agency_sessions (agency_id);
@@ -57,7 +58,7 @@ set search_path = ''
 as $$
   select agency_id
   from public.agency_sessions
-  where auth_user_id = (select auth.uid()) and expires_at > now()
+  where auth_user_id = (select auth.uid())
   limit 1;
 $$;
 
@@ -112,7 +113,7 @@ begin
   if p_new_password !~ '^[0-9]{6}$' then return false; end if;
   select a.* into account from public.agency_accounts a
   join public.agency_sessions s on s.agency_id = a.agency_id
-  where s.auth_user_id = auth.uid() and s.expires_at > now() for update of a;
+  where s.auth_user_id = auth.uid() for update of a;
   if not found or account.password_hash <> extensions.crypt(p_current_password, account.password_hash) then
     return false;
   end if;

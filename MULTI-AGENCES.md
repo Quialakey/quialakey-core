@@ -8,7 +8,7 @@
 - `agency.json` definit les noms et codes publics. Il ne contient aucun mot de passe.
 - Supabase Auth cree des sessions anonymes ; `login_agency` verifie le mot de passe et les regles de la base limitent chaque session a son agence.
 
-Les mots de passe sont communs aux utilisateurs d'une meme agence. Cette formule ne permet pas d'identifier individuellement la personne qui a effectue une modification. La case "Se souvenir du mot de passe" conserve une session sur l'appareil, pas le mot de passe en clair. "Se deconnecter" efface cette session.
+Les mots de passe sont communs aux utilisateurs d'une meme agence. Cette formule ne permet pas d'identifier individuellement la personne qui a effectue une modification. La case "Se souvenir du mot de passe" conserve une session sur l'appareil, pas le mot de passe en clair. Elle reste valable tant que la session Supabase existe ; "Se deconnecter" ou un changement de mot de passe la revoque. La migration `quialakey-supabase-session-persistante.sql` retire la coupure arbitraire de 12 heures du projet commun.
 
 ## Publier
 
