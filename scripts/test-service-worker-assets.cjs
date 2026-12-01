@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const os = require("node:os");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const vm = require("node:vm");
 
 async function main() {
@@ -11,6 +13,21 @@ async function main() {
   const sessionMigration = await fs.readFile(path.join(root, "quialakey-supabase-session-persistante.sql"), "utf8");
   assert.equal(manifest.name, "Quialakey");
   assert.equal(manifest.short_name, "Quialakey");
+  const generatedSite = await fs.mkdtemp(path.join(os.tmpdir(), "quialakey-manifest-"));
+  try {
+    await fs.writeFile(path.join(generatedSite, "agency.json"), JSON.stringify({
+      agencyId: "agency-test", agencyName: "Agence Test",
+      supabaseUrl: "https://example.supabase.co", supabasePublishableKey: "sb_publishable_test",
+    }));
+    await fs.writeFile(path.join(generatedSite, "manifest.webmanifest"), JSON.stringify(manifest));
+    execFileSync(process.execPath, [path.join(root, "scripts", "configure-agency.mjs"),
+      path.join(generatedSite, "agency.json"), generatedSite]);
+    const publishedManifest = JSON.parse(await fs.readFile(path.join(generatedSite, "manifest.webmanifest"), "utf8"));
+    assert.equal(publishedManifest.name, "Quialakey");
+    assert.equal(publishedManifest.short_name, "Quialakey");
+  } finally {
+    await fs.rm(generatedSite, { recursive: true, force: true });
+  }
   assert.match(sessionMigration, /where auth_user_id = \(select auth\.uid\(\)\)/);
   assert.doesNotMatch(sessionMigration, /expires_at\s*>\s*now\(\)/);
   assert.match(sessionMigration, /delete from public\.agency_sessions where agency_id = account\.agency_id/);

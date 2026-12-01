@@ -64,7 +64,7 @@ await writeFile(resolve(outputDirectory, "agency-config.js"), configContents, "u
 
 const manifestPath = resolve(outputDirectory, "manifest.webmanifest");
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-manifest.name = `Quialakey - ${agencyName}`;
+manifest.name = "Quialakey";
 manifest.short_name = "Quialakey";
 await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 
