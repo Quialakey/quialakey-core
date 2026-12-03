@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261203-7";
+const appBuildVersion = "20261203-8";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -786,6 +786,7 @@ const statusPill = document.querySelector("#statusPill");
 const keySetCountUnlockBtn = document.querySelector("#keySetCountUnlockBtn");
 const keySetCountEditHint = document.querySelector("#keySetCountEditHint");
 const ownerEditHint = document.querySelector("#ownerEditHint");
+const ownerLabelText = document.querySelector("#ownerLabelText");
 const keySetCountSelect = document.querySelector("#keySetCountSelect");
 const propertyInput = document.querySelector("#propertyInput");
 const postalCodeInput = document.querySelector("#postalCodeInput");
@@ -9372,6 +9373,21 @@ function openPhotoViewer(src, label) {
   photoViewer.hidden = false;
 }
 
+function fitKeyFormLabels() {
+  const labels = [
+    [document.querySelector("#keySetCountLabel"), 13],
+    [ownerLabelText, 13],
+    [multiSetSelectionLabel.querySelector("span"), 13.5],
+  ];
+  for (const [label, baseSize] of labels) {
+    label.style.fontSize = `${baseSize}px`;
+    if (!label.clientWidth) continue;
+    for (let size = baseSize; label.scrollWidth > label.clientWidth + 1 && size > 9; size -= 0.25) {
+      label.style.fontSize = `${Math.max(9, size - 0.25)}px`;
+    }
+  }
+}
+
 function renderPanel() {
   closePanelBtn.disabled = Boolean(activeKeyControlAction && !activeKeyControlAction.pending) || isConfirmingReturn;
   const key = getSelectedKey();
@@ -9435,6 +9451,7 @@ function renderPanel() {
     !isProtectedKeyInfoInputActive();
   keySetCountEditHint.hidden = isNewKeyDraft || isReadOnlyArchive || isKeySetCountEditUnlocked;
   ownerEditHint.hidden = !isKeyInfoLocked;
+  fitKeyFormLabels();
   form.classList.toggle("is-key-info-locked", isKeyInfoLocked);
   protectedKeyInfoInputs.forEach((input) => {
     input.readOnly = isKeyInfoLocked;
@@ -12563,6 +12580,7 @@ window.addEventListener("pageshow", () => {
   refreshCloudAfterForeground();
 });
 window.addEventListener("resize", () => requestAnimationFrame(syncSignatureHeightToActions));
+window.addEventListener("resize", fitKeyFormLabels);
 
 retryInitialLoadBtn?.addEventListener("click", () => {
   void initializeApp();

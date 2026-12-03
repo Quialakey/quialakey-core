@@ -906,6 +906,10 @@ async function main() {
       renderPanel();
     });
     assert.equal(await page.locator("#multiSetSelectionLabel").isVisible(), true);
+    await page.setViewportSize({ width: 280, height: 844 });
+    assert.equal(await page.locator("#multiSetSelectionLabel span").evaluate((label) =>
+      label.scrollWidth <= label.clientWidth + 1), true);
+    await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.locator("#multiSetSelectionLabel").evaluate((label) => {
       const box = label.querySelector("input").getBoundingClientRect();
       const fontSize = parseFloat(getComputedStyle(label).fontSize);

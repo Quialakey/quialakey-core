@@ -65,6 +65,16 @@ async function main() {
         parseFloat(getComputedStyle(hint.parentElement).fontSize) - parseFloat(getComputedStyle(hint).fontSize)), 4);
       assert.equal(await page.locator("#keySetCountEditHint").evaluate((hint) =>
         parseFloat(getComputedStyle(hint.parentElement).fontSize) - parseFloat(getComputedStyle(hint).fontSize)), 4);
+      if (touch) {
+        for (const width of [390, 320, 280]) {
+          await page.setViewportSize({ width, height: 844 });
+          assert.equal(await page.evaluate(() => ["#keySetCountLabel", "#ownerLabelText"].every((selector) => {
+            const label = document.querySelector(selector);
+            return label.scrollWidth <= label.clientWidth + 1;
+          })), true, `Key labels must stay on one line at ${width}px`);
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+      }
       assert.equal(await page.locator("#detailPanel .panel-header .eyebrow").textContent(), "Fiche clés");
       assert.equal(await page.locator("#contactSelect").evaluate((select) => select.closest("label").firstChild.textContent.trim()), "Intervenants récurrents");
       assert.equal(await page.locator("#contactSelect option").first().textContent(), "Choisir dans la liste");

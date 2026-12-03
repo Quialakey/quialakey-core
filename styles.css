@@ -2554,6 +2554,14 @@ body.is-moving-key .photo-hover {
   font-weight: 700;
 }
 
+#keySetCountLabel,
+#ownerLabelText,
+.multi-set-selection-label span {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+}
+
 .key-set-count-locked {
   width: 100%;
   min-height: 40px;
