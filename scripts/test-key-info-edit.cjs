@@ -133,6 +133,7 @@ async function main() {
         await page.locator("#propertyInput").tap();
       }
       assert.equal(await page.locator(".key-info-edit-dialog h3").textContent(), "Souhaitez-vous effectuer des modifications ?");
+      assert.equal(await page.locator(".key-info-edit-dialog h3").evaluate((heading) => getComputedStyle(heading).userSelect), "none");
       assert.deepEqual(await page.locator(".key-info-edit-dialog button").allTextContents(), ["Oui", "Non"]);
       assert.equal(await page.locator(".key-info-edit-dialog").evaluate((dialog) => dialog.classList.contains("reservation-return-dialog")), true);
       const editAppearance = await page.locator(".key-info-edit-dialog").evaluate(dialogAppearance);

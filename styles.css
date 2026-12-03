@@ -3031,6 +3031,12 @@ body.is-moving-key .photo-hover {
   text-align: center;
 }
 
+.key-info-edit-dialog,
+.key-info-edit-dialog * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .date-dialog input {
   min-height: 42px;
   padding: 0 10px;
