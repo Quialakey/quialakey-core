@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261203-1";
+const appBuildVersion = "20261203-2";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -112,6 +112,8 @@ const fullCloudRefreshIntervalMs = 60 * 1000;
 const cloudInteractionRefreshThrottleMs = 700;
 const cloudWakeRefreshDelays = [0, 800, 2500];
 const initialCloudLoadRetryDelays = [0, 700, 1800, 3500];
+const startupAutoRetryDelayMs = 3000;
+const publishedVersionCheckTimeoutMs = 2500;
 const cloudInactivityTimeoutMs = 5 * 60 * 1000;
 const cloudReadRequestTimeoutMs = 6 * 1000;
 const cloudWriteRequestTimeoutMs = 12 * 1000;
@@ -671,14 +673,15 @@ function createRestSupabaseClient(projectUrl, publishableKey) {
         };
       }
       const query = this.params.toString();
-      const controller = new AbortController();
-      const timeoutMs = this.method === "GET" ? cloudReadRequestTimeoutMs : cloudWriteRequestTimeoutMs;
-      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      let timeout;
 
       try {
         const authorization = sharedProjectMode
           ? await getSharedAgencyAccessToken()
           : publishableKey;
+        const controller = new AbortController();
+        const timeoutMs = this.method === "GET" ? cloudReadRequestTimeoutMs : cloudWriteRequestTimeoutMs;
+        timeout = setTimeout(() => controller.abort(), timeoutMs);
         const response = await fetch(`${restBaseUrl}/${this.table}${query ? `?${query}` : ""}`, {
           method: this.method,
           headers: {
@@ -996,6 +999,9 @@ let shouldReloadCloudAfterCurrentCheck = false;
 let shouldFullyReloadCloudAfterCurrentCheck = false;
 let isCloudHeartbeatCheckRunning = false;
 let initialCloudLoadPromise = null;
+let initializeAppPromise = null;
+let startupAutoRetryTimer = null;
+let hasFinishedStartup = false;
 let lastSlotCloudSeenAt = "";
 let lastAutomaticCloudRefreshAt = 0;
 let automaticCloudRefreshTimer = null;
@@ -1429,9 +1435,12 @@ async function ensureFreshPublishedAppVersion() {
   markAppBuildVersionAsSeen();
   if (!canCheckPublishedAppVersion()) return false;
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), publishedVersionCheckTimeoutMs);
   try {
     const response = await fetch(`${appBuildVersionUrl}?t=${Date.now()}`, {
       cache: "no-store",
+      signal: controller.signal,
     });
     if (!response.ok) return false;
     const published = await response.json();
@@ -1449,6 +1458,8 @@ async function ensureFreshPublishedAppVersion() {
   } catch (error) {
     console.warn("Version check failed", error.message);
     return false;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -12417,7 +12428,32 @@ cloudSleepOverlay?.addEventListener("click", (event) => {
   void resumeCloudSyncFromInactivity();
 });
 
+function scheduleStartupAutoRetry() {
+  clearTimeout(startupAutoRetryTimer);
+  startupAutoRetryTimer = setTimeout(() => {
+    startupAutoRetryTimer = null;
+    if (hasFinishedStartup) return;
+    if (isAppInBackground()) {
+      scheduleStartupAutoRetry();
+      return;
+    }
+    void initializeApp();
+  }, startupAutoRetryDelayMs);
+}
+
 async function initializeApp() {
+  if (initializeAppPromise) return initializeAppPromise;
+  clearTimeout(startupAutoRetryTimer);
+  startupAutoRetryTimer = null;
+  initializeAppPromise = initializeAppOnce();
+  try {
+    return await initializeAppPromise;
+  } finally {
+    initializeAppPromise = null;
+  }
+}
+
+async function initializeAppOnce() {
   if (await ensureFreshPublishedAppVersion()) return;
   if (sharedProjectMode) {
     try {
@@ -12425,6 +12461,7 @@ async function initializeApp() {
     } catch {
       if (startupLoadingMessage) startupLoadingMessage.textContent = "Connexion temporairement indisponible.";
       if (retryInitialLoadBtn) retryInitialLoadBtn.hidden = false;
+      scheduleStartupAutoRetry();
       return;
     }
     await waitForSharedAgencyLogin();
@@ -12438,6 +12475,7 @@ async function initializeApp() {
     if (error || !data) {
       if (startupLoadingMessage) startupLoadingMessage.textContent = "Tableau non disponible. Contactez Quialakey.";
       if (retryInitialLoadBtn) retryInitialLoadBtn.hidden = false;
+      if (error) scheduleStartupAutoRetry();
       return;
     }
   }
@@ -12470,6 +12508,7 @@ async function initializeApp() {
   if (!initiallyLoaded) {
     if (startupLoadingMessage) startupLoadingMessage.textContent = "Tableau non actualisé.";
     if (retryInitialLoadBtn) retryInitialLoadBtn.hidden = false;
+    scheduleStartupAutoRetry();
     return;
   }
   sharedInitialCloudLoading = false;
@@ -12491,6 +12530,7 @@ async function initializeApp() {
   startAutomaticCloudRefreshLoop();
   startCloudInactivityTracking();
   setInterval(retryFailedCloudSyncs, 30000);
+  hasFinishedStartup = true;
 }
 
 document.addEventListener("visibilitychange", () => {

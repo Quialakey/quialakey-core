@@ -358,8 +358,8 @@ async function main() {
     ]);
     await page.waitForFunction(() => !document.querySelector("#retryInitialLoadBtn")?.hidden, null, { timeout: 15000 });
     failReads = false;
-    await page.locator("#retryInitialLoadBtn").click();
     await page.waitForFunction(() => typeof hasCompletedInitialCloudLoad !== "undefined" && hasCompletedInitialCloudLoad && !document.body.classList.contains("is-access-loading"), null, { timeout: 15000 });
+    assert.equal(await page.locator("#retryInitialLoadBtn").isVisible(), false);
 
     failReads = true;
     await page.reload();
@@ -651,6 +651,7 @@ async function main() {
     assert.match(await page.locator("#keySetCountLabel").textContent(), /^Nombre total de jeux de clés \(Double-clic pour modifier\)$/);
     assert.equal(await page.locator("#keySetCountEditHint").isVisible(), true);
     assert.equal(await page.locator("#ownerEditHint").isVisible(), true);
+    assert.equal(await page.locator("#keySetCountEditHint").evaluate((hint) => getComputedStyle(hint).fontWeight), "700");
     assert.equal(await page.locator("#ownerEditHint").evaluate((hint) => getComputedStyle(hint).fontStyle), "italic");
     assert.equal(await page.locator(".movement-box legend").textContent(), "Mouvements des jeux de clés");
     assert.equal(await page.locator("#keySetCountUnlockBtn").isVisible(), true);
@@ -676,6 +677,7 @@ async function main() {
     assert.equal(await page.evaluate(() => getSelectedKey().sets.length), 2);
     assert.equal(await page.locator("#multiSetSelectionLabel em").textContent(), "(Cocher les jeux de clés concernés)");
     assert.equal(await page.locator("#multiSetSelectionLabel em").evaluate((hint) => getComputedStyle(hint).fontStyle), "italic");
+    assert.equal(await page.locator("#multiSetSelectionLabel em").evaluate((hint) => getComputedStyle(hint).fontWeight), "700");
     assert.equal(await page.locator("#keySetCountUnlockBtn").isVisible(), true);
     assert.equal(await page.locator("#keySetCountSelect").isVisible(), false);
     page.once("dialog", (dialog) => dialog.accept());

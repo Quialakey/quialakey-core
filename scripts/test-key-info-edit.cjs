@@ -60,6 +60,7 @@ async function main() {
       assert.equal(await page.locator("#keySetCountEditHint").isVisible(), true);
       assert.equal(await page.locator("#ownerEditHint").isVisible(), true);
       assert.equal(await page.locator("#ownerEditHint").evaluate((hint) => getComputedStyle(hint).fontStyle), "italic");
+      assert.equal(await page.locator("#ownerEditHint").evaluate((hint) => getComputedStyle(hint).fontWeight), "700");
       assert.equal(await page.locator("#detailPanel .panel-header .eyebrow").textContent(), "Fiche clés");
       assert.equal(await page.locator("#contactSelect").evaluate((select) => select.closest("label").firstChild.textContent.trim()), "Intervenants récurrents");
       assert.equal(await page.locator("#contactSelect option").first().textContent(), "Choisir dans la liste");
