@@ -3045,6 +3045,25 @@ body.is-moving-key .photo-hover {
   user-select: none;
 }
 
+.archive-scope-dialog h3 {
+  font-size: 17px;
+  text-align: center;
+}
+
+.archive-scope-dialog div {
+  grid-template-columns: 1fr;
+}
+
+.archive-scope-dialog button[value="set"] {
+  border: 1px solid var(--blue);
+  background: #d7e8ee;
+}
+
+.archive-scope-dialog button[value="key"] {
+  border: 1px solid var(--red);
+  background: #f2cec8;
+}
+
 .date-dialog input {
   min-height: 42px;
   padding: 0 10px;

@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261203-8";
+const appBuildVersion = "20261203-9";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -4532,6 +4532,7 @@ function saveKeysForRegistry(registry, nextKeys) {
 function normalizeArchive(record) {
   return {
     id: record.id || `archive-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    scope: record.scope === "set" ? "set" : "key",
     reason: record.reason || record.archiveReason || "rented",
     archivedAt: record.archivedAt || new Date().toISOString(),
     compromiseSignedAt: record.compromiseSignedAt || "",
@@ -6652,7 +6653,7 @@ function getRegistryHistoryEntries(registry) {
       archiveId: record.id,
       timestamp: parseHistoryTimestamp(record.archivedAt),
       date: formatArchiveDate(record.archivedAt),
-      title: `${keyLabel(key)} - ${registryLabel}${key.owner ? ` - ${formatOwner(key.owner)}` : ""}`,
+      title: `${keyLabel(key)} - ${registryLabel}${key.owner ? ` - ${formatOwner(key.owner)}` : ""}${record.scope === "set" ? ` - ${archiveSet.label}` : ""}`,
       action,
       actor: usesMovementActor ? archiveActor || "Intervenant non renseigné" : key.owner ? formatOwner(key.owner) : "Fiche clé",
       actorPhone: usesMovementActor ? archiveActorPhone || "" : "",
@@ -8398,7 +8399,7 @@ function renderArchiveList(list, reason, emptyText, options = {}) {
       if (movementStatus) item.dataset.movementStatus = movementStatus;
     }
 
-    title.textContent = `${keyLabel(key)}${key.owner ? ` - ${formatOwner(key.owner)}` : ""}`;
+    title.textContent = `${keyLabel(key)}${key.owner ? ` - ${formatOwner(key.owner)}` : ""}${record.scope === "set" ? ` - ${key.sets[0]?.label || "Jeu de clés"}` : ""}`;
     if (options.showCompromiseDetails) {
       const compromiseDate = formatDateOnly(record.compromiseSignedAt || record.archivedAt);
       [
@@ -8429,7 +8430,9 @@ function renderArchiveList(list, reason, emptyText, options = {}) {
     restoreButton.textContent = "Restaurer";
     restoreButton.addEventListener("click", (event) => {
       event.stopPropagation();
-      const confirmed = confirm(`Restaurer ${keyLabel(key)} dans le tableau ?`);
+      const confirmed = confirm(record.scope === "set"
+        ? `Restaurer ${key.sets[0]?.label || "ce jeu de clés"} sur ${keyLabel(key)} ?`
+        : `Restaurer ${keyLabel(key)} dans le tableau ?`);
       if (!confirmed) return;
 
       restoreArchive(record.id);
@@ -8531,9 +8534,37 @@ function findRestoreSlot(archivedKey) {
     .find((key) => !isKeyFilled(key));
 }
 
+function renumberKeySets(sets) {
+  return sets.map((set, index) => ({ ...set, ...keySetOptions[index] }));
+}
+
 function restoreArchive(recordId) {
   const record = archives.find((archive) => archive.id === recordId);
   if (!record) return;
+
+  const originalKey = keys.find((key) => key.id === record.key.id);
+  const sameProperty = originalKey && ["owner", "property", "postalCode", "city"]
+    .every((field) => String(originalKey[field] || "") === String(record.key[field] || ""));
+  if (record.scope === "set" && originalKey && isKeyFilled(originalKey) && sameProperty) {
+    if (originalKey.sets.length >= keySetOptions.length) {
+      alert("Cette fiche possède déjà le nombre maximal de jeux de clés.");
+      return;
+    }
+    const restoredSet = normalizeSet(record.key.sets[0]);
+    const restoredKey = { ...originalKey, sets: renumberKeySets([...originalKey.sets, restoredSet]) };
+    rememberUndoStep();
+    keys = keys.map((key) => key.id === originalKey.id ? restoredKey : key);
+    markDirtyKeySlot(originalKey.id);
+    archives = archives.filter((archive) => archive.id !== recordId);
+    selectedId = originalKey.id;
+    selectedSetId = restoredKey.sets.at(-1).id;
+    resetKeyInfoEditUnlock(restoredKey);
+    logActivity("Restauration jeu", keyLabel(restoredKey), restoredKey.sets.at(-1).label);
+    saveKeys();
+    saveArchives();
+    render();
+    return;
+  }
 
   const targetKey = findRestoreSlot(record.key);
   if (!targetKey) {
@@ -11148,6 +11179,9 @@ async function archiveReservationKey(reservationId) {
   const sourceSnapshot = JSON.stringify(key);
   selectedSetId = selectedSet.id;
 
+  const archiveScope = key.sets.length > 1 ? await promptArchiveScope(selectedSet.label) : "key";
+  if (!archiveScope) return;
+
   const reservation = (selectedSet.reservations || []).find((item) => item.id === reservationId);
   if (!reservation) return;
   if (selectedSet.status === "out" && selectedSet.holderReservationId !== reservationId) {
@@ -11162,7 +11196,9 @@ async function archiveReservationKey(reservationId) {
   const archiveActor = hasReservationActor
     ? { person: reservation.person || "", company: reservation.company || "", phone: formatPhoneNumber(reservation.phone || "") }
     : getTypedMovementActor();
-  const confirmed = confirm(`Archiver ${keyLabel(key)} et lib\u00e9rer la case ?`);
+  const confirmed = confirm(archiveScope === "set"
+    ? `Archiver seulement ${selectedSet.label} de ${keyLabel(key)} ? Les autres jeux resteront sur la fiche.`
+    : `Archiver ${keyLabel(key)} et lib\u00e9rer la case ?`);
   if (!confirmed) return;
   const evidence = normalizeMovementSignatureResult(await promptMovementSignature(actionLabel));
   if (!evidence) return;
@@ -11183,7 +11219,7 @@ async function archiveReservationKey(reservationId) {
   };
   const archivedKey = {
     ...key,
-    sets: key.sets.map((set) => ({
+    sets: (archiveScope === "set" ? [selectedSet] : key.sets).map((set) => ({
       ...set,
       reservations: [],
       ...(set.id === selectedSet.id
@@ -11201,17 +11237,26 @@ async function archiveReservationKey(reservationId) {
 
   const archiveRecord = {
     id: `${key.id}-${archivedAt}`,
+    scope: archiveScope,
     reason: "removed",
     archivedAt,
     compromiseSignedAt: "",
     key: { ...archivedKey, archived: false },
   };
   if (!await confirmArchiveBeforeClearing(archiveRecord, archiveRegistry, sourceSnapshot)) return;
-  clearActiveKeySlotForSync(key.id);
-  selectedId = null;
+  if (archiveScope === "set") {
+    const remainingSets = renumberKeySets(key.sets.filter((set) => set.id !== selectedSet.id));
+    keys = keys.map((item) => item.id === key.id ? { ...item, sets: remainingSets } : item);
+    selectedSetId = remainingSets[0].id;
+    markDirtyKeySlot(key.id);
+  } else {
+    clearActiveKeySlotForSync(key.id);
+    selectedId = null;
+    selectedSetId = "main";
+  }
   selectedArchiveRecord = null;
-  selectedSetId = "main";
-  logActivity(actionLabel, keyLabel(key), [key.owner, key.property, entry.person || entry.company, entry.phone].filter(Boolean).join(" - "));
+  logActivity(actionLabel, archiveScope === "set" ? `${keyLabel(key)} - ${selectedSet.label}` : keyLabel(key),
+    [key.owner, key.property, entry.person || entry.company, entry.phone].filter(Boolean).join(" - "));
   saveKeys();
   await finishKeyControlAction(key.id, { keysChanged: true, archivesChanged: false });
 }
@@ -11573,6 +11618,25 @@ function promptCompromiseDate(defaultValue = new Date().toISOString().slice(0, 1
   });
 }
 
+function promptArchiveScope(setLabel) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "date-dialog archive-scope-dialog";
+  dialog.innerHTML = '<form method="dialog"><h3>Que souhaitez-vous archiver ?</h3><div><button type="button" value="set"></button><button type="button" value="key">La fiche clés entière</button><button type="button" value="cancel">Annuler</button></div></form>';
+  dialog.querySelector('[value="set"]').textContent = `Seulement ${setLabel}`;
+  document.body.append(dialog);
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.querySelectorAll("button").forEach((button) => {
+      button.addEventListener("click", () => dialog.close(button.value));
+    });
+    dialog.addEventListener("close", () => {
+      const choice = dialog.returnValue;
+      dialog.remove();
+      resolve(choice === "set" || choice === "key" ? choice : null);
+    }, { once: true });
+  });
+}
+
 async function archiveSelectedKey(reason) {
   if (isPendingAddedKeySetDraft()) return;
   if (activeKeyControlAction || isConfirmingReturn) return;
@@ -11581,10 +11645,15 @@ async function archiveSelectedKey(reason) {
   if (key.sets.some((set) => set.needsCheckIn)) return;
   const archiveRegistry = activeRegistry;
   const sourceSnapshot = JSON.stringify(key);
+  const selectedSet = getSelectedSet(key);
+  const archiveScope = reason === "removed" && key.sets.length > 1
+    ? await promptArchiveScope(selectedSet.label) : "key";
+  if (!archiveScope) return;
 
   const actionLabel = reason === "sold" ? "Vendu" : reason === "rented" ? getRegistryConfig().archiveActionLabel : "Archivé";
   const typedActor = getTypedMovementActor();
-  const activeReservations = key.sets.flatMap((set) => (set.reservations || []).filter(isActiveReservation));
+  const activeReservations = (archiveScope === "set" ? [selectedSet] : key.sets)
+    .flatMap((set) => (set.reservations || []).filter(isActiveReservation));
   const reservationActor = reason === "removed" && !contactSelect.value &&
     !typedActor.person && !typedActor.company && activeReservations.length === 1 &&
     (activeReservations[0].person || activeReservations[0].company)
@@ -11598,7 +11667,9 @@ async function archiveSelectedKey(reason) {
     if (!compromiseSignedAt) return;
   }
 
-  const confirmed = confirm(`${actionLabel} ${keyLabel(key)} et libérer la case ?`);
+  const confirmed = confirm(archiveScope === "set"
+    ? `Archiver seulement ${selectedSet.label} de ${keyLabel(key)} ? Les autres jeux resteront sur la fiche.`
+    : `${actionLabel} ${keyLabel(key)} et libérer la case ?`);
   if (!confirmed) return;
   const evidence = normalizeMovementSignatureResult(await promptMovementSignature(actionLabel));
   if (!evidence) return;
@@ -11607,7 +11678,6 @@ async function archiveSelectedKey(reason) {
     rememberUndoStep();
 
     const archivedAt = new Date().toISOString();
-    const selectedSet = getSelectedSet(key);
     const archiveEntry =
       selectedSet
         ? {
@@ -11627,7 +11697,7 @@ async function archiveSelectedKey(reason) {
         : null;
     const archivedKey = {
       ...key,
-      sets: key.sets.map((set) => ({
+      sets: (archiveScope === "set" ? [selectedSet] : key.sets).map((set) => ({
         ...set,
         reservations: [],
         ...(archiveEntry && set.id === selectedSet.id ? { history: [archiveEntry, ...set.history] } : {}),
@@ -11635,14 +11705,23 @@ async function archiveSelectedKey(reason) {
     };
     const archiveRecord = {
       id: `${key.id}-${archivedAt}`,
+      scope: archiveScope,
       reason,
       archivedAt,
       compromiseSignedAt,
       key: { ...archivedKey, archived: false },
     };
     if (!await confirmArchiveBeforeClearing(archiveRecord, archiveRegistry, sourceSnapshot)) return;
-    clearActiveKeySlotForSync(key.id);
-    logActivity(actionLabel, keyLabel(key), [key.owner, key.property, archiveActor.person || archiveActor.company, compromiseSignedAt ? `Signature : ${formatDateOnly(compromiseSignedAt)}` : ""].filter(Boolean).join(" - "));
+    if (archiveScope === "set") {
+      const remainingSets = renumberKeySets(key.sets.filter((set) => set.id !== selectedSet.id));
+      keys = keys.map((item) => item.id === key.id ? { ...item, sets: remainingSets } : item);
+      selectedSetId = remainingSets[0].id;
+      markDirtyKeySlot(key.id);
+    } else {
+      clearActiveKeySlotForSync(key.id);
+    }
+    logActivity(actionLabel, archiveScope === "set" ? `${keyLabel(key)} - ${selectedSet.label}` : keyLabel(key),
+      [key.owner, key.property, archiveActor.person || archiveActor.company, compromiseSignedAt ? `Signature : ${formatDateOnly(compromiseSignedAt)}` : ""].filter(Boolean).join(" - "));
     saveKeys();
     const saved = await finishKeyControlAction(key.id, { keysChanged: true, archivesChanged: false, waitForConfirmation: true });
     if (reason === "sold" && saved && tableSettings.saleCelebrationEnabled !== false) showSaleCelebration();

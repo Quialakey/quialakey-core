@@ -68,6 +68,7 @@ async function main() {
       if (touch) {
         for (const width of [390, 320, 280]) {
           await page.setViewportSize({ width, height: 844 });
+          await page.waitForTimeout(50);
           assert.equal(await page.evaluate(() => ["#keySetCountLabel", "#ownerLabelText"].every((selector) => {
             const label = document.querySelector(selector);
             return label.scrollWidth <= label.clientWidth + 1;
@@ -221,6 +222,18 @@ async function main() {
       assert.equal(await page.locator('.reservation-edit-dialog textarea[name="note"]').inputValue(), "À conserver");
       assert.equal(await page.locator('.reservation-edit-dialog select[name="returns"]').inputValue(), "yes");
       await page.locator('.reservation-edit-dialog button[value="cancel"]').click();
+      await page.evaluate(() => {
+        const key = getSelectedKey();
+        key.sets.push(makeKeySet("double"));
+        renderPanel();
+      });
+      await page.locator("#removedBtn").click();
+      assert.equal(await page.locator(".archive-scope-dialog h3").textContent(), "Que souhaitez-vous archiver ?");
+      assert.deepEqual(await page.locator(".archive-scope-dialog button").allTextContents(),
+        ["Seulement Jeu 1", "La fiche clés entière", "Annuler"]);
+      await page.locator('.archive-scope-dialog button[value="cancel"]').click();
+      await page.locator(".archive-scope-dialog").waitFor({ state: "detached" });
+      assert.equal(await page.evaluate(() => getSelectedKey().sets.length), 2);
       await context.close();
     }
     const staleCssContext = await browser.newContext({ serviceWorkers: "block" });

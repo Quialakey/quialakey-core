@@ -6,7 +6,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const archiveCode = source.slice(source.indexOf('const pendingArchiveSlots ='), source.indexOf('async function reserveSelectedSet('))
   + source.slice(source.indexOf('async function archiveSelectedKey('), source.indexOf('function openContactsPanel('));
 
-async function check(registry, action, failure, onlyOneReservation = false) {
+async function check(registry, action, failure, onlyOneReservation = false, scope = 'key') {
   const events = [];
   const storage = new Map();
   const original = { id: 'T2-4', category: 'T2', number: 4, owner: 'ASTIER', property: 'Adresse test', sets: [{
@@ -38,6 +38,10 @@ async function check(registry, action, failure, onlyOneReservation = false) {
     movementPhoneInput: { value: onlyOneReservation ? '' : '0102030405' }, movementCompanyInput: { value: '' }, movementNoteInput: { value: '' },
     contactSelect: { value: '' }, isActiveReservation: (reservation) => Boolean(reservation.createdAt),
     getSelectedKey: () => context.keys[0], getSelectedSet: (key) => key.sets[0], getSetForReservation: (key) => key?.sets[0],
+    promptArchiveScope: async () => scope,
+    normalizeMovementSignatureResult: (value) => ({ signature: value }),
+    renumberKeySets: (sets) => sets.map((set, index) => ({ ...set, id: index ? 'double' : 'main', label: `Jeu ${index + 1}` })),
+    markDirtyKeySlot: () => events.push(['dirty-slot']),
     isPendingAddedKeySetDraft: () => false,
     getRegistryConfig: () => context.registryConfig[context.activeRegistry],
     ensureMovementActor: () => { events.push(['ensure-actor']); return !onlyOneReservation; },
@@ -96,20 +100,29 @@ async function check(registry, action, failure, onlyOneReservation = false) {
   if (action === 'reservation') await context.archiveReservationKey('reservation-test');
   else await context.archiveSelectedKey(action);
   const success = !failure || failure === 'conflict';
-  assert.equal(events.some(([event]) => event === 'clear'), success, `${registry}/${action}/${failure}`);
+  assert.equal(events.some(([event]) => event === 'clear'), success && scope === 'key', `${registry}/${action}/${failure}`);
   if (action !== 'reservation') {
     assert.equal(events.filter(([event]) => event === 'begin').length, 1);
     assert.equal(events.filter(([event]) => event === 'end').length, 1);
     assert.equal(context.activeKeyControlAction, null);
   }
   if (success) {
-    assert.ok(events.findIndex(([event]) => event === 'clear') > events.findIndex(([event]) => event === 'confirm'));
+    assert.ok(events.findIndex(([event]) => event === (scope === 'set' ? 'dirty-slot' : 'clear')) >
+      events.findIndex(([event]) => event === 'confirm'));
     assert.ok(remote.some((item) => item.key.owner === 'ASTIER'));
     assert.ok(remote.some((item) => item.id === 'other-device-archive'));
     if (failure === 'conflict') assert.ok(remote.some((item) => item.id === 'concurrent'));
     const archived = remote.find((item) => item.key.owner === 'ASTIER');
+    if (scope === 'set') {
+      assert.equal(archived.scope, 'set');
+      assert.equal(archived.key.sets.length, 1);
+      assert.equal(context.keys[0].owner, 'ASTIER');
+      assert.equal(context.keys[0].sets.length, 1);
+      assert.equal(context.keys[0].sets[0].history[0].id, 'other-history');
+      assert.ok(events.some(([event]) => event === 'dirty-slot'));
+    }
     assert.ok(archived.key.sets.every((set) => set.reservations.length === 0));
-    if (!onlyOneReservation) assert.equal(archived.key.sets[1].history[0].id, 'other-history');
+    if (!onlyOneReservation && scope === 'key') assert.equal(archived.key.sets[1].history[0].id, 'other-history');
     if (onlyOneReservation) {
       assert.equal(archived.key.sets[0].history[0].person, 'Marc FRAYSSE');
       assert.equal(events.some(([event]) => event === 'ensure-actor' || event === 'ensure-phone'), false);
@@ -137,7 +150,27 @@ async function check(registry, action, failure, onlyOneReservation = false) {
   }
 }
 
+function checkSetRestore() {
+  const active = { id: 'T2-4', category: 'T2', number: 4, owner: 'ASTIER', property: 'Adresse test',
+    postalCode: '', city: '', sets: [{ id: 'main', label: 'Jeu 1', history: [{ id: 'kept' }] }] };
+  const archived = { id: 'archive-set', scope: 'set', key: { ...active,
+    sets: [{ id: 'double', label: 'Jeu 2', history: [{ id: 'archived' }] }] } };
+  const context = {
+    keys: [active], archives: [archived], keySetOptions: [{ id: 'main', label: 'Jeu 1' }, { id: 'double', label: 'Jeu 2' }],
+    isKeyFilled: (key) => Boolean(key.owner), normalizeSet: (set) => set, normalizeKey: (key) => key,
+    rememberUndoStep() {}, markDirtyKeySlot() {}, resetKeyInfoEditUnlock() {}, logActivity() {},
+    saveKeys() {}, saveArchives() {}, render() {}, keyLabel: () => 'T2 #4', alert: (message) => { throw new Error(message); },
+  };
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('function findRestoreSlot('), source.indexOf('function matchesFilter(')), context);
+  context.restoreArchive('archive-set');
+  assert.equal(context.keys[0].sets.map((set) => set.history[0].id).join(','), 'kept,archived');
+  assert.equal(context.keys[0].sets.map((set) => set.label).join(','), 'Jeu 1,Jeu 2');
+  assert.equal(context.archives.length, 0);
+}
+
 (async () => {
+  checkSetRestore();
   let count = 0;
   for (const registry of ['location', 'transaction']) {
     for (const action of registry === 'transaction' ? ['reservation', 'removed', 'rented', 'sold'] : ['reservation', 'removed', 'rented']) {
@@ -148,6 +181,10 @@ async function check(registry, action, failure, onlyOneReservation = false) {
     }
     await check(registry, 'removed', '', true);
     count++;
+    for (const action of ['reservation', 'removed']) {
+      await check(registry, action, '', false, 'set');
+      count++;
+    }
   }
   console.log(`${count} archive safety scenarios passed.`);
 })().catch((error) => { console.error(error); process.exitCode = 1; });
