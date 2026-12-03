@@ -50,6 +50,7 @@ async function main() {
       status: 200,
       contentType: "text/javascript",
       body: `window.__authAttempts = [];
+        window.__getSessionCalls = 0;
         window.__clientModes = [];
         window.supabase = { createClient(_url, _key, options) {
           const persistent = options?.auth?.persistSession === true;
@@ -60,11 +61,11 @@ async function main() {
             auth: {
               async signInAnonymously() {
                 window.__authAttempts.push({ anonymous: true });
-                session = { access_token: "agency-token" };
+                session = { access_token: "agency-token", expires_at: Math.floor(Date.now() / 1000) + 3600 };
                 if (persistent) localStorage.setItem('test-auth-session', JSON.stringify(session));
                 return { data: { session }, error: null };
               },
-              async getSession() { return { data: { session }, error: null }; },
+              async getSession() { window.__getSessionCalls += 1; return { data: { session }, error: null }; },
               async signOut() {
                 session = null; activeAgency = null;
                 localStorage.removeItem('test-auth-session');
@@ -159,6 +160,7 @@ async function main() {
       return isAccessUnlocked();
     });
     assert.equal(result, true);
+    assert.equal(await page.evaluate(() => window.__getSessionCalls), 0);
     const probeReads = requests.filter((entry) => entry.url.includes("key=eq.probe"));
     assert.ok(probeReads.length >= 1);
     assert.ok(probeReads.every((entry) => new URL(entry.url).searchParams.get("agency_id") === "eq.agency-test"));

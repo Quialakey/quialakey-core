@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261203-11";
+const appBuildVersion = "20261203-12";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -1118,7 +1118,17 @@ function selectSharedAgency(selectedAgency) {
   keyInfoSessionDraftStorageKey = `${browserStorageNamespace}cles-key-info-draft-v1`;
   runtimeStorageFallback.clear();
   activeRegistry = loadActiveRegistry();
-  nextSharedSessionCheckAt = 0;
+  nextSharedSessionCheckAt = Date.now() + 30000;
+}
+
+function withStartupTimeout(operation, timeoutMs = 8000) {
+  let timeout;
+  return Promise.race([
+    operation,
+    new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(Object.assign(new Error("Vérification indisponible."), { retryable: true })), timeoutMs);
+    }),
+  ]).finally(() => clearTimeout(timeout));
 }
 
 async function restoreRememberedAgency() {
@@ -1128,10 +1138,10 @@ async function restoreRememberedAgency() {
   if (!code) return;
   try {
     const client = await getSharedAgencyAuthClient();
-    const { data, error } = await client.auth.getSession();
+    const { data, error } = await withStartupTimeout(client.auth.getSession());
     if (error) throw Object.assign(new Error("Vérification indisponible."), { retryable: true });
     if (!data?.session) throw new Error("Session absente.");
-    const { data: authorizedAgency, error: agencyError } = await client.rpc("current_agency_id");
+    const { data: authorizedAgency, error: agencyError } = await withStartupTimeout(client.rpc("current_agency_id"));
     if (agencyError) throw Object.assign(new Error("Vérification indisponible."), { retryable: true });
     if (authorizedAgency !== agencyLogins[code].agencyId) {
       throw new Error("Session non autorisée.");
@@ -1159,6 +1169,9 @@ async function getSharedAgencyAccessToken() {
   if (rememberedAgencyRestorePending && !sharedAgencySession) {
     throw new Error("Connexion en cours.");
   }
+  if (sharedAgencySession?.access_token &&
+    Number(sharedAgencySession.expires_at || 0) * 1000 > Date.now() + 60000 &&
+    Date.now() < nextSharedSessionCheckAt) return sharedAgencySession.access_token;
   const client = await getSharedAgencyAuthClient();
   const { data, error } = await client.auth.getSession();
   if (error || !data?.session?.access_token) {
@@ -3584,10 +3597,20 @@ function loadCloudRealtimeLibrary() {
   cloudRealtimeLibraryPromise = new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = `vendor/supabase-2.110.8.min.js?v=${appBuildVersion}`;
-    script.onload = () => window.supabase?.createClient
-      ? resolve(window.supabase)
-      : reject(new Error("Module Realtime indisponible."));
-    script.onerror = () => reject(new Error("Chargement du module Realtime impossible."));
+    const timeout = setTimeout(() => {
+      script.remove();
+      reject(new Error("Chargement du module Realtime trop long."));
+    }, 8000);
+    script.onload = () => {
+      clearTimeout(timeout);
+      window.supabase?.createClient
+        ? resolve(window.supabase)
+        : reject(new Error("Module Realtime indisponible."));
+    };
+    script.onerror = () => {
+      clearTimeout(timeout);
+      reject(new Error("Chargement du module Realtime impossible."));
+    };
     document.head.append(script);
   }).catch((error) => {
     cloudRealtimeLibraryPromise = null;
@@ -12544,6 +12567,7 @@ async function initializeApp() {
 async function initializeAppOnce() {
   if (await ensureFreshPublishedAppVersion()) return;
   if (sharedProjectMode) {
+    if (startupLoadingMessage) startupLoadingMessage.textContent = "Vérification de la connexion...";
     try {
       await restoreRememberedAgency();
     } catch {
@@ -12554,6 +12578,7 @@ async function initializeAppOnce() {
     }
     await waitForSharedAgencyLogin();
   }
+  if (startupLoadingMessage) startupLoadingMessage.textContent = "Chargement des données locales...";
   const localHydration = hydrateIndexedStorage();
   await localHydration;
   activeRegistry = loadActiveRegistry();
@@ -12567,7 +12592,7 @@ async function initializeAppOnce() {
   archives = loadArchives();
   contacts = loadContacts();
   if (retryInitialLoadBtn) retryInitialLoadBtn.hidden = true;
-  if (startupLoadingMessage) startupLoadingMessage.textContent = "Ouverture du tableau...";
+  if (startupLoadingMessage) startupLoadingMessage.textContent = "Actualisation du tableau...";
   document.documentElement.classList.toggle("is-tablet-device", isTabletDevice());
   updateAccessLockState();
   updateRegistryHeader();
