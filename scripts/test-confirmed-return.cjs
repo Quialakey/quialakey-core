@@ -910,13 +910,15 @@ async function main() {
       const box = label.querySelector("input").getBoundingClientRect();
       const fontSize = parseFloat(getComputedStyle(label).fontSize);
       const labelRect = label.getBoundingClientRect();
+      const heading = document.querySelector(".photo-box h3").getBoundingClientRect();
       const photos = document.querySelector("#keySetPhotoList").getBoundingClientRect();
       return label.textContent.trim() === "Sélectionner plusieurs jeux (Cocher les jeux de clés concernés)" &&
         labelRect.height >= 24 && labelRect.height <= 50 &&
+        labelRect.top - heading.bottom <= 4 &&
         labelRect.right <= document.querySelector(".photo-box").getBoundingClientRect().right &&
         labelRect.bottom < photos.top &&
         box.width === 19 &&
-        fontSize === 11.5;
+        fontSize === 13.5;
     }), true);
     await page.locator("#multiSetSelectionInput").check();
     assert.equal(await page.locator('.photo-set-select[aria-pressed="true"]').count(), 0);
