@@ -918,7 +918,8 @@ async function main() {
         labelRect.right <= document.querySelector(".photo-box").getBoundingClientRect().right &&
         labelRect.bottom < photos.top &&
         box.width === 19 &&
-        fontSize === 13.5;
+        fontSize === 13.5 &&
+        fontSize - parseFloat(getComputedStyle(label.querySelector("em")).fontSize) === 3;
     }), true);
     await page.locator("#multiSetSelectionInput").check();
     assert.equal(await page.locator('.photo-set-select[aria-pressed="true"]').count(), 0);
