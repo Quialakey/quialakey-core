@@ -911,12 +911,12 @@ async function main() {
       const fontSize = parseFloat(getComputedStyle(label).fontSize);
       const labelRect = label.getBoundingClientRect();
       const photos = document.querySelector("#keySetPhotoList").getBoundingClientRect();
-      return label.textContent.trim() === "Sélectionner plusieurs jeux (Cocher les jeux concernés)" &&
+      return label.textContent.trim() === "Sélectionner plusieurs jeux (Cocher les jeux de clés concernés)" &&
         labelRect.height >= 24 && labelRect.height <= 50 &&
         labelRect.right <= document.querySelector(".photo-box").getBoundingClientRect().right &&
         labelRect.bottom < photos.top &&
-        box.width === 20 &&
-        fontSize > 12 && fontSize < 15;
+        box.width === 19 &&
+        fontSize === 11.5;
     }), true);
     await page.locator("#multiSetSelectionInput").check();
     assert.equal(await page.locator('.photo-set-select[aria-pressed="true"]').count(), 0);
