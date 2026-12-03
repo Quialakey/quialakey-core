@@ -2549,7 +2549,7 @@ body.is-moving-key .photo-hover {
 
 .key-edit-hint,
 .multi-set-selection-label em {
-  font-size: calc(1em - 3px);
+  font-size: calc(1em - 3pt);
   font-style: italic;
   font-weight: 700;
 }
