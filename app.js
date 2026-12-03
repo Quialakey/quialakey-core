@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261203-12";
+const appBuildVersion = "20261203-13";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -1170,22 +1170,21 @@ async function getSharedAgencyAccessToken() {
     throw new Error("Connexion en cours.");
   }
   if (sharedAgencySession?.access_token &&
-    Number(sharedAgencySession.expires_at || 0) * 1000 > Date.now() + 60000 &&
-    Date.now() < nextSharedSessionCheckAt) return sharedAgencySession.access_token;
+    Number(sharedAgencySession.expires_at || 0) * 1000 > Date.now() + 60000) return sharedAgencySession.access_token;
   const client = await getSharedAgencyAuthClient();
-  const { data, error } = await client.auth.getSession();
-  if (error || !data?.session?.access_token) {
+  const { data, error } = await withStartupTimeout(client.auth.getSession());
+  if (error) throw new Error("Vérification de la connexion temporairement indisponible.");
+  if (!data?.session?.access_token) {
     sharedAgencySession = null;
     forgetRememberedAgency();
     sharedInitialCloudLoading = false;
+    rememberedAgencyRestorePending = false;
     updateAccessLockState();
     throw new Error("Session expiree. Reconnectez-vous au tableau.");
   }
   if (Date.now() >= nextSharedSessionCheckAt) {
-    nextSharedSessionCheckAt = Date.now() + 30000;
-    const { data: authorizedAgency, error: agencyError } = await client.rpc("current_agency_id");
+    const { data: authorizedAgency, error: agencyError } = await withStartupTimeout(client.rpc("current_agency_id"));
     if (agencyError) {
-      nextSharedSessionCheckAt = 0;
       throw new Error("Vérification de l'accès impossible.");
     }
     if (authorizedAgency !== agencyId) {
@@ -1195,6 +1194,7 @@ async function getSharedAgencyAccessToken() {
       window.location.reload();
       throw new Error("Accès expiré. Reconnectez-vous au tableau.");
     }
+    nextSharedSessionCheckAt = Date.now() + 30000;
   }
   sharedAgencySession = data.session;
   return data.session.access_token;
