@@ -231,6 +231,10 @@ async function main() {
       assert.equal(await page.locator(".archive-scope-dialog h3").textContent(), "Que souhaitez-vous archiver ?");
       assert.deepEqual(await page.locator(".archive-scope-dialog button").allTextContents(),
         ["Seulement Jeu 1", "La fiche clés entière", "Annuler"]);
+      assert.equal(await page.locator(".archive-scope-dialog form > div").evaluate((choices) =>
+        getComputedStyle(choices).gridTemplateColumns.split(" ").length), 1);
+      assert.equal(await page.locator('.archive-scope-dialog button[value="set"]').evaluate((button) =>
+        getComputedStyle(button).backgroundColor), "rgb(191, 232, 205)");
       await page.locator('.archive-scope-dialog button[value="cancel"]').click();
       await page.locator(".archive-scope-dialog").waitFor({ state: "detached" });
       assert.equal(await page.evaluate(() => getSelectedKey().sets.length), 2);
