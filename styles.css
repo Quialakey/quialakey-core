@@ -2547,6 +2547,12 @@ body.is-moving-key .photo-hover {
   font-weight: 700;
 }
 
+.key-edit-hint,
+.multi-set-selection-label em {
+  font-style: italic;
+  font-weight: 500;
+}
+
 .key-set-count-locked {
   width: 100%;
   min-height: 40px;
@@ -2559,6 +2565,7 @@ body.is-moving-key .photo-hover {
   font-weight: 700;
   text-align: left;
   touch-action: manipulation;
+  user-select: none;
 }
 
 .key-set-count-locked[hidden] {
@@ -2581,6 +2588,7 @@ body.is-moving-key .photo-hover {
   border-color: #aeb7af;
   cursor: pointer;
   opacity: 0.72;
+  user-select: none;
 }
 
 .key-form.is-key-info-locked .key-info-lockable:focus {

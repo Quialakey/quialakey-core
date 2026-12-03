@@ -648,7 +648,10 @@ async function main() {
       selectedSetId = "main";
       render();
     });
-    assert.equal(await page.locator("#keySetCountLabel").textContent(), "Nombre total de jeux de clés");
+    assert.match(await page.locator("#keySetCountLabel").textContent(), /^Nombre total de jeux de clés \(Double-clic pour modifier\)$/);
+    assert.equal(await page.locator("#keySetCountEditHint").isVisible(), true);
+    assert.equal(await page.locator("#ownerEditHint").isVisible(), true);
+    assert.equal(await page.locator("#ownerEditHint").evaluate((hint) => getComputedStyle(hint).fontStyle), "italic");
     assert.equal(await page.locator(".movement-box legend").textContent(), "Mouvements des jeux de clés");
     assert.equal(await page.locator("#keySetCountUnlockBtn").isVisible(), true);
     assert.equal(await page.locator("#keySetCountSelect").isVisible(), false);
@@ -671,6 +674,8 @@ async function main() {
     await page.locator("#keySetCountSelect").selectOption("2");
     assert.equal(await page.evaluate(() => keys.find((key) => key.id === "T3-1").sets.length), 1);
     assert.equal(await page.evaluate(() => getSelectedKey().sets.length), 2);
+    assert.equal(await page.locator("#multiSetSelectionLabel em").textContent(), "(Cocher les jeux de clés concernés)");
+    assert.equal(await page.locator("#multiSetSelectionLabel em").evaluate((hint) => getComputedStyle(hint).fontStyle), "italic");
     assert.equal(await page.locator("#keySetCountUnlockBtn").isVisible(), true);
     assert.equal(await page.locator("#keySetCountSelect").isVisible(), false);
     page.once("dialog", (dialog) => dialog.accept());

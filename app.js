@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261201-2";
+const appBuildVersion = "20261203-1";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -781,6 +781,8 @@ const form = document.querySelector("#keyForm");
 const selectedTitle = document.querySelector("#selectedTitle");
 const statusPill = document.querySelector("#statusPill");
 const keySetCountUnlockBtn = document.querySelector("#keySetCountUnlockBtn");
+const keySetCountEditHint = document.querySelector("#keySetCountEditHint");
+const ownerEditHint = document.querySelector("#ownerEditHint");
 const keySetCountSelect = document.querySelector("#keySetCountSelect");
 const propertyInput = document.querySelector("#propertyInput");
 const postalCodeInput = document.querySelector("#postalCodeInput");
@@ -5225,6 +5227,11 @@ function unlockKeyInfoEdit(event) {
 
   const question = "Souhaitez-vous effectuer des modifications ?";
   const targetInput = event?.currentTarget;
+  if (event?.type === "dblclick") {
+    event.preventDefault();
+    targetInput?.setSelectionRange?.(0, 0);
+    window.getSelection()?.removeAllRanges();
+  }
   const beginEdit = () => {
     if (getSelectedKey()?.id !== key.id) return;
     isKeyInfoEditUnlocked = true;
@@ -9415,6 +9422,8 @@ function renderPanel() {
     !isKeyInfoEditUnlocked &&
     !isSavingKeyInfoDraft &&
     !isProtectedKeyInfoInputActive();
+  keySetCountEditHint.hidden = isNewKeyDraft || isReadOnlyArchive || isKeySetCountEditUnlocked;
+  ownerEditHint.hidden = !isKeyInfoLocked;
   form.classList.toggle("is-key-info-locked", isKeyInfoLocked);
   protectedKeyInfoInputs.forEach((input) => {
     input.readOnly = isKeyInfoLocked;
@@ -11780,6 +11789,9 @@ notesInput.addEventListener("input", scheduleKeyInfoSave);
 notesInput.addEventListener("blur", commitKeyInfoOnBlur);
 protectedKeyInfoInputs.forEach((input) => {
   input.addEventListener("input", captureActiveKeyInfoDraft);
+  input.addEventListener("selectstart", (event) => {
+    if (input.readOnly) event.preventDefault();
+  });
 });
 protectedKeyInfoInputs.forEach((input) => {
   input.addEventListener("dblclick", unlockKeyInfoEdit);

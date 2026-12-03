@@ -18,8 +18,8 @@
     <link rel="icon" type="image/png" sizes="838x838" href="quialakey-icon-20260908-1.png" />
     <link rel="shortcut icon" type="image/png" href="quialakey-icon-20260908-1.png" />
     <link rel="apple-touch-icon" sizes="838x838" href="quialakey-icon-20260908-1.png" />
-    <link rel="manifest" href="manifest.webmanifest?v=20261201-2" />
-    <link rel="stylesheet" href="styles.css?v=20261201-2" />
+    <link rel="manifest" href="manifest.webmanifest?v=20261203-1" />
+    <link rel="stylesheet" href="styles.css?v=20261203-1" />
     <style>
       /* Preserve this control when an older service worker serves cached CSS. */
       #keyDetailsToggleBtn {
@@ -275,7 +275,7 @@
           </div>
 
           <div class="key-set-count-field">
-            <span id="keySetCountLabel">Nombre total de jeux de clés</span>
+            <span id="keySetCountLabel">Nombre total de jeux de clés <em id="keySetCountEditHint" class="key-edit-hint" hidden>(Double-clic pour modifier)</em></span>
             <button id="keySetCountUnlockBtn" class="key-set-count-locked" type="button" aria-labelledby="keySetCountLabel keySetCountUnlockBtn" title="Double-cliquez pour modifier"></button>
             <select id="keySetCountSelect" aria-labelledby="keySetCountLabel" hidden>
               <option value="1">1 jeu</option>
@@ -286,7 +286,7 @@
           </div>
 
           <label>
-            Nom du propriétaire / de la société
+            <span>Nom du propriétaire / de la société <em id="ownerEditHint" class="key-edit-hint" hidden>(Double-clic pour modifier)</em></span>
             <input id="ownerInput" type="text" placeholder="Nom du propriétaire ou de la société" autocomplete="off" autocapitalize="words" spellcheck="false" />
           </label>
 
@@ -326,7 +326,7 @@
             <h3 id="keySetPhotoHeading">Jeu de clé</h3>
             <label id="multiSetSelectionLabel" class="multi-set-selection-label" hidden>
               <input id="multiSetSelectionInput" type="checkbox" />
-              <span>Sélectionner plusieurs jeux (Cocher les jeux concernés)</span>
+              <span>Sélectionner plusieurs jeux <em>(Cocher les jeux de clés concernés)</em></span>
             </label>
             <div id="keySetPhotoList" class="key-set-photo-list"></div>
           </section>
@@ -633,10 +633,10 @@
       </aside>
     </main>
 
-    <script src="agency-config.js?v=20261201-2"></script>
+    <script src="agency-config.js?v=20261203-1"></script>
     <script>
       (() => {
-        const fallbackVersion = "20261201-2";
+        const fallbackVersion = "20261203-1";
         let loadAttempts = 0;
         const loadApp = () => {
           loadAttempts += 1;
