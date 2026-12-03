@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261203-10";
+const appBuildVersion = "20261203-11";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -111,7 +111,7 @@ const cloudSafetyRefreshIntervalMs = 10 * 1000;
 const fullCloudRefreshIntervalMs = 60 * 1000;
 const cloudInteractionRefreshThrottleMs = 700;
 const cloudWakeRefreshDelays = [0, 800, 2500];
-const initialCloudLoadRetryDelays = [0, 700, 1800, 3500];
+const initialCloudLoadRetryDelays = [0, 700];
 const startupAutoRetryDelayMs = 3000;
 const publishedVersionCheckTimeoutMs = 2500;
 const cloudInactivityTimeoutMs = 5 * 60 * 1000;
@@ -207,9 +207,7 @@ async function hydrateIndexedStorage() {
     console.warn("IndexedDB unavailable", error.message);
     return;
   }
-  indexedStorageHydrated = true;
-
-  for (const key of indexedStorageKeys) {
+  await Promise.all([...indexedStorageKeys].map(async (key) => {
     try {
       const scopedKey = getScopedBrowserStorageKey(key);
       const entry = await readIndexedStorageEntry(key);
@@ -236,7 +234,8 @@ async function hydrateIndexedStorage() {
     } catch (error) {
       console.warn("IndexedDB migration failed", key, error.message);
     }
-  }
+  }));
+  indexedStorageHydrated = true;
 }
 
 function waitForIndexedStorageWrite(key) {
@@ -3722,7 +3721,7 @@ async function loadStorageFromCloud(options = {}) {
         supabaseClient
           .from("app_state")
           .select("key,value,updated_at")
-          .in("key", getCloudBaseStorageKeys()),
+          .in("key", sharedProjectMode ? [...getCloudBaseStorageKeys(), sharedAgencyReadyKey] : getCloudBaseStorageKeys()),
         supabaseClient
           .from("app_state")
           .select("key,value,updated_at")
@@ -3731,19 +3730,12 @@ async function loadStorageFromCloud(options = {}) {
       ]);
       if (error) throw error;
       if (legacyKeyRowsError) throw legacyKeyRowsError;
-      const cloudBaseRows = Array.isArray(data) ? [...data] : [];
+      if (sharedProjectMode && !data?.some((row) => row.key === sharedAgencyReadyKey)) {
+        throw new Error("Tableau non disponible. Contactez Quialakey.");
+      }
+      const cloudBaseRows = (Array.isArray(data) ? data : []).filter((row) => row.key !== sharedAgencyReadyKey);
       if (!cloudBaseRows.length && (!Array.isArray(legacyKeyRows) || !legacyKeyRows.length) && !slotRows.length) {
-        if (sharedProjectMode) {
-          const { data: readyRow, error: readyError } = await supabaseClient
-            .from("app_state")
-            .select("key")
-            .eq("key", sharedAgencyReadyKey)
-            .maybeSingle();
-          if (readyError || !readyRow) {
-            console.warn("Supabase initial load returned no validated agency state; cloud writes remain locked.");
-            return;
-          }
-        } else if (shouldMigrateLegacyStorage) {
+        if (!sharedProjectMode && shouldMigrateLegacyStorage) {
           console.warn("Supabase initial load returned no app state rows; cloud writes remain locked.");
           return;
         }
@@ -12562,20 +12554,8 @@ async function initializeAppOnce() {
     }
     await waitForSharedAgencyLogin();
   }
-  if (sharedProjectMode) {
-    const { data, error } = await supabaseClient
-      .from("app_state")
-      .select("key")
-      .eq("key", sharedAgencyReadyKey)
-      .maybeSingle();
-    if (error || !data) {
-      if (startupLoadingMessage) startupLoadingMessage.textContent = "Tableau non disponible. Contactez Quialakey.";
-      if (retryInitialLoadBtn) retryInitialLoadBtn.hidden = false;
-      if (error) scheduleStartupAutoRetry();
-      return;
-    }
-  }
-  await hydrateIndexedStorage();
+  const localHydration = hydrateIndexedStorage();
+  await localHydration;
   activeRegistry = loadActiveRegistry();
   tableSettings = loadTableSettings();
   dirtyCloudKeys = loadPendingCloudKeys();
