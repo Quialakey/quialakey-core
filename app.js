@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261203-13";
+const appBuildVersion = "20261203-14";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -11637,7 +11637,7 @@ function promptArchiveScope(setLabel) {
   const dialog = document.createElement("dialog");
   dialog.className = "date-dialog archive-scope-dialog";
   dialog.innerHTML = '<form method="dialog"><h3>Que souhaitez-vous archiver ?</h3><div><button type="button" value="set"></button><button type="button" value="key">La fiche clés entière</button><button type="button" value="cancel">Annuler</button></div></form>';
-  dialog.querySelector('[value="set"]').textContent = `Seulement ${setLabel}`;
+  dialog.querySelector('[value="set"]').textContent = `Seulement le ${setLabel}`;
   document.body.append(dialog);
   dialog.showModal();
   return new Promise((resolve) => {

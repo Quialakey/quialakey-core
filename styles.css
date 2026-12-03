@@ -3071,6 +3071,11 @@ body.is-moving-key .photo-hover {
   background: var(--red-soft);
 }
 
+.archive-scope-dialog button[value="cancel"] {
+  border: 2px solid #68716e;
+  background: #e8ebea;
+}
+
 .date-dialog input {
   min-height: 42px;
   padding: 0 10px;
