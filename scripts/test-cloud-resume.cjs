@@ -33,6 +33,7 @@ async function main() {
     });
     let remoteStatus = "out";
     let failReads = false;
+    let startupReadCount = 0;
     await page.addInitScript(({ settings: cachedSettings, staleKey }) => {
       if (sessionStorage.getItem("quialakey-test-seeded") === "done") return;
       localStorage.setItem("quialakey:century21lesminimes:cles-table-settings-v1", JSON.stringify(cachedSettings));
@@ -50,7 +51,8 @@ async function main() {
         await route.fulfill({ status: 503, contentType: "application/json", body: '{"message":"offline"}' });
         return;
       }
-      await new Promise((resolve) => setTimeout(resolve, 450));
+      const readDelay = startupReadCount++ < 4 ? 7000 : 450;
+      await new Promise((resolve) => setTimeout(resolve, readDelay));
       const filter = new URL(request.url()).searchParams.get("key") || "";
       const rows = filter.includes("::slot::") && filter.includes("transaction")
         ? [{ key: "cles-transaction-v1::slot::T3-1", value: makeKey(remoteStatus), updated_at: remoteStatus === "out" ? "2026-09-21T17:00:00Z" : "2026-09-21T17:56:00Z" }]

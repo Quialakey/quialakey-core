@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261203-14";
+const appBuildVersion = "20261204-1";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -116,6 +116,7 @@ const startupAutoRetryDelayMs = 3000;
 const publishedVersionCheckTimeoutMs = 2500;
 const cloudInactivityTimeoutMs = 5 * 60 * 1000;
 const cloudReadRequestTimeoutMs = 6 * 1000;
+const initialCloudReadRequestTimeoutMs = 15 * 1000;
 const cloudWriteRequestTimeoutMs = 12 * 1000;
 const cloudWriteDebounceMs = 300;
 const keySlotWriteMaxAttempts = 8;
@@ -679,7 +680,9 @@ function createRestSupabaseClient(projectUrl, publishableKey) {
           ? await getSharedAgencyAccessToken()
           : publishableKey;
         const controller = new AbortController();
-        const timeoutMs = this.method === "GET" ? cloudReadRequestTimeoutMs : cloudWriteRequestTimeoutMs;
+        const timeoutMs = this.method === "GET"
+          ? (hasCompletedInitialCloudLoad ? cloudReadRequestTimeoutMs : initialCloudReadRequestTimeoutMs)
+          : cloudWriteRequestTimeoutMs;
         timeout = setTimeout(() => controller.abort(), timeoutMs);
         const response = await fetch(`${restBaseUrl}/${this.table}${query ? `?${query}` : ""}`, {
           method: this.method,
@@ -992,6 +995,7 @@ let activeKeyControlAction = null;
 let pendingKeyControlTimer = null;
 let hasLoadedCloudState = false;
 let hasCompletedInitialCloudLoad = false;
+let lastInitialCloudLoadError = "";
 let isCloudCheckRunning = false;
 let cloudCheckCompletion = null;
 let resolveCloudCheckCompletion = null;
@@ -3792,6 +3796,7 @@ async function loadStorageFromCloud(options = {}) {
       isApplyingCloudState = false;
       hasLoadedCloudState = true;
       hasCompletedInitialCloudLoad = true;
+      lastInitialCloudLoadError = "";
       shouldSanitizeCachedArchivedResidues = false;
       saveCloudRowVersions();
       await syncCurrentRegistryToCloud();
@@ -3876,6 +3881,7 @@ async function loadStorageFromCloud(options = {}) {
     saveCloudRowVersions();
     refreshDataFromStorage({ keepSelection: true });
   } catch (error) {
+    if (!hasCompletedInitialCloudLoad) lastInitialCloudLoadError = String(error.message || "");
     console.warn("Supabase load failed", error.message);
     return false;
   } finally {
@@ -12607,7 +12613,10 @@ async function initializeAppOnce() {
   ensureDeviceName();
   const initiallyLoaded = supabaseClient ? await ensureInitialCloudStateLoaded() : true;
   if (!initiallyLoaded) {
-    if (startupLoadingMessage) startupLoadingMessage.textContent = "Tableau non actualisé.";
+    if (startupLoadingMessage) startupLoadingMessage.textContent =
+      lastInitialCloudLoadError.includes("delai attendu")
+        ? "Connexion aux données trop lente. Nouvelle tentative..."
+        : "Tableau non actualisé.";
     if (retryInitialLoadBtn) retryInitialLoadBtn.hidden = false;
     scheduleStartupAutoRetry();
     return;
