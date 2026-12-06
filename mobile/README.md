@@ -14,7 +14,7 @@ Le workflow est aussi déclenché automatiquement par un push sur la branche `an
 
 L'aperçu APK n'est pas le fichier à envoyer sur Google Play. La publication demande un compte développeur Google Play, un Android App Bundle (`.aab`) signé avec une clé d'envoi, ainsi que les éléments de la fiche Play (description, captures d'écran, icône et déclarations de confidentialité et de données). La clé de signature doit être créée et conservée de façon sécurisée avant de configurer la génération de l'AAB de publication.
 
-L'identifiant de l'application est `com.quialakey.app`. Il ne faudra pas le modifier après la création de l'application dans Play Console. La version Android cible l'API 37 avec Capacitor 9.
+L'identifiant de l'application est `com.quialakey.app`. Il ne faudra pas le modifier après la création de l'application dans Play Console. La version Android utilise Capacitor 8 et cible l'API 36, niveau requis actuellement pour les nouvelles applications Google Play.
 
 ## iPhone
 
