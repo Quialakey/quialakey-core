@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261206-1";
+const appBuildVersion = "20261206-2";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -3717,6 +3717,27 @@ async function reloadCompleteCloudState() {
   return true;
 }
 
+function canOpenFromVerifiedCloudCache(metadata, pendingStartupKeys) {
+  if (!Array.isArray(metadata) || !cloudRowVersions.size || pendingStartupKeys.size) return false;
+  if (sharedProjectMode && !metadata.some((row) => row.key === sharedAgencyReadyKey)) return false;
+  const baseKeys = new Set(getCloudBaseStorageKeys());
+  const remoteVersions = new Map(metadata
+    .filter((row) => baseKeys.has(row.key) || isKeySlotCloudKey(row.key))
+    .map((row) => [row.key, row.updated_at || ""]));
+  if (!remoteVersions.size) return false;
+  for (const [key, version] of remoteVersions) {
+    if (!version || cloudRowVersions.get(key) !== version) return false;
+    if (baseKeys.has(key) && key !== cloudSyncHeartbeatStorageKey && getRuntimeStorageValue(key) === null) return false;
+  }
+  for (const key of cloudRowVersions.keys()) {
+    if ((baseKeys.has(key) || isKeySlotCloudKey(key)) && !remoteVersions.has(key)) return false;
+  }
+  return getKeyStorageKeys().every((key) => {
+    try { return Array.isArray(JSON.parse(getRuntimeStorageValue(key) || "")); }
+    catch { return false; }
+  });
+}
+
 async function loadStorageFromCloud(options = {}) {
   const force = Boolean(options.force);
   if (!supabaseClient || isCloudSleeping || isAppInBackground() || isResettingTableData) return;
@@ -3743,6 +3764,22 @@ async function loadStorageFromCloud(options = {}) {
 
     if (!hasLoadedCloudState) {
       const pendingStartupKeys = new Set(getPendingCloudSyncKeys());
+      if (cloudRowVersions.size && !pendingStartupKeys.size) {
+        const { data: metadata, error: metadataError } = await supabaseClient
+          .from("app_state")
+          .select("key,updated_at");
+        if (metadataError) throw metadataError;
+        if (canOpenFromVerifiedCloudCache(metadata, pendingStartupKeys)) {
+          hasLoadedCloudState = true;
+          hasCompletedInitialCloudLoad = true;
+          hasResolvedInitialAccessSettings = true;
+          lastInitialCloudLoadError = "";
+          shouldSanitizeCachedArchivedResidues = false;
+          updateAccessLockState();
+          refreshDataFromStorage({ keepSelection: true });
+          return true;
+        }
+      }
       const [{ data, error }, { data: legacyKeyRows, error: legacyKeyRowsError }, slotRows] = await Promise.all([
         supabaseClient
           .from("app_state")

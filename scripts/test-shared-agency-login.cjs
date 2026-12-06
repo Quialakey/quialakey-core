@@ -248,11 +248,15 @@ async function main() {
     await page.locator("#accessForm button[type=submit]").click();
     await page.waitForFunction(() => hasCompletedInitialCloudLoad, null, { timeout: 15000 });
     assert.equal(await page.evaluate(() => localStorage.getItem('quialakey-remembered-agency-v1')), 'TEST-42');
+    const requestsBeforeCachedReload = requests.length;
     await page.reload();
     assert.equal(await page.locator('#startupLoading').isVisible(), true);
     assert.equal(await page.locator('#accessLock').isVisible(), false);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForFunction(() => hasCompletedInitialCloudLoad, null, { timeout: 15000 });
+    assert.equal(requests.slice(requestsBeforeCachedReload).filter((entry) =>
+      entry.method === "GET" && new URL(entry.url).searchParams.get("select") === "key,value,updated_at").length,
+    0, "Unchanged cached startup must avoid downloading full rows");
     assert.equal(await page.locator("#accessLock").isVisible(), false);
     assert.equal(await page.evaluate(() => window.__rememberedLoginWasShown), false);
     await page.route("**/app-version.json*", (route) => route.fulfill({
