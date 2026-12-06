@@ -4497,7 +4497,7 @@ body.is-moving-key .photo-hover {
 @media (orientation: landscape) and (pointer: coarse) {
   .workspace,
   .is-tablet-device .workspace {
-    padding: calc(42px + env(safe-area-inset-top, 0px)) 6px 8px;
+    padding: calc(21px + env(safe-area-inset-top, 0px)) 6px 8px;
   }
 
   .key-status-filter {
