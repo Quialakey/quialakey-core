@@ -40,7 +40,7 @@ async function main() {
         linksBottom: document.querySelector(".header-utility").getBoundingClientRect().bottom,
         switcherTop: document.querySelector(".registry-switcher").getBoundingClientRect().top,
       }));
-      assert.ok(positions.linksTop >= 6, `Landscape header clips at ${positions.linksTop}px (${width}x${height}, tablet: ${tabletClass})`);
+      assert.ok(positions.linksTop >= 13, `Landscape header clips at ${positions.linksTop}px (${width}x${height}, tablet: ${tabletClass})`);
       assert.ok(positions.linksBottom <= positions.switcherTop,
         `Landscape header overlaps the switcher (${width}x${height}, tablet: ${tabletClass})`);
       await page.close();
