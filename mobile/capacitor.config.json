@@ -6,5 +6,8 @@
     "contentInset": "automatic",
     "backgroundColor": "#17392d",
     "scrollEnabled": true
+  },
+  "android": {
+    "backgroundColor": "#17392d"
   }
 }

@@ -1,0 +1,77 @@
+name: Build Quialakey Android
+
+on:
+  push:
+    branches:
+      - android-app
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile Android app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Set up npm 12
+        run: npm install --global npm@12
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools, platforms;android-37, build-tools;37.0.0
+
+      - name: Install Capacitor
+        working-directory: mobile
+        run: npm install
+
+      - name: Approve the icon generator binary setup
+        working-directory: mobile
+        run: |
+          npm install-scripts approve sharp
+          npm rebuild sharp
+
+      - name: Prepare app assets
+        working-directory: mobile
+        run: npm run build
+
+      - name: Generate Android project
+        working-directory: mobile
+        run: npx cap add android
+
+      - name: Generate Quialakey app icon
+        working-directory: mobile
+        run: >-
+          npx @capacitor/assets generate --android
+          --iconBackgroundColor '#17392d'
+          --splashBackgroundColor '#17392d'
+
+      - name: Sync Android project
+        working-directory: mobile
+        run: npx cap sync android
+
+      - name: Compile installable Android preview
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug
+
+      - name: Upload Android preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: Quialakey-Android-preview
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
