@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261204-1";
+const appBuildVersion = "20261206-1";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -896,7 +896,6 @@ const settingsAccessLockInput = document.querySelector("#settingsAccessLockInput
 const settingsAccessLockLabel = document.querySelector("#settingsAccessLockLabel");
 const settingsAccessCodeText = document.querySelector("#settingsAccessCodeText");
 const editSettingsAccessCodeBtn = document.querySelector("#editSettingsAccessCodeBtn");
-const resetTablesBtn = document.querySelector("#resetTablesBtn");
 const globalHistoryPanel = document.querySelector("#globalHistoryPanel");
 const globalHistoryEyebrow = document.querySelector("#globalHistoryEyebrow");
 const globalHistoryTitle = document.querySelector("#globalHistoryTitle");
@@ -7932,13 +7931,11 @@ function openSettingsPanel() {
   areSettingsReplacementsVisible = false;
   settingsPanel.hidden = false;
   renderSettingsPanel();
-  updateResetTablesButtonAvailability();
 }
 
 function closeSettingsPanel() {
   if (settingsPanel) settingsPanel.hidden = true;
   settingsDraft = null;
-  updateResetTablesButtonAvailability();
 }
 
 function openSavedBackupsPanel() {
@@ -7968,12 +7965,6 @@ function updateSettingsButtonAvailability(event = {}) {
   const isUnlocked = Boolean(event.ctrlKey && event.altKey && settingsDataBtn.matches(":hover"));
   settingsDataBtn.classList.toggle("is-unlocked", isUnlocked);
   settingsDataBtn.setAttribute("aria-disabled", String(!isUnlocked));
-}
-
-function updateResetTablesButtonAvailability(event = {}) {
-  if (!resetTablesBtn) return;
-  const isUnlocked = Boolean(settingsPanel && !settingsPanel.hidden && event.ctrlKey && event.shiftKey);
-  resetTablesBtn.hidden = !isUnlocked;
 }
 
 function getResettableStorageKeys() {
@@ -12415,19 +12406,16 @@ function updateCtrlMode(event = {}) {
 document.addEventListener("keydown", (event) => {
   updateImportButtonAvailability(event);
   updateSettingsButtonAvailability(event);
-  updateResetTablesButtonAvailability(event);
   updateCtrlMode(event);
 });
 document.addEventListener("keyup", (event) => {
   updateImportButtonAvailability(event);
   updateSettingsButtonAvailability(event);
-  updateResetTablesButtonAvailability(event);
   updateCtrlMode(event);
 });
 window.addEventListener("blur", () => {
   updateImportButtonAvailability();
   updateSettingsButtonAvailability();
-  updateResetTablesButtonAvailability();
   updateCtrlMode();
 });
 importDataBtn.addEventListener("click", (event) => {
@@ -12747,10 +12735,6 @@ editSettingsAccessCodeBtn?.addEventListener("click", () => {
   settingsDraft.accessCode = normalizedCode;
   settingsDraft.accessLockVersion = Date.now();
   renderSettingsPanel();
-});
-
-resetTablesBtn?.addEventListener("click", () => {
-  void resetAllTableData();
 });
 
 forgotPasswordBtn?.addEventListener("click", () => {

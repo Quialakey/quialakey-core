@@ -25,6 +25,7 @@ async function main() {
     await page.route("**/*supabase.co/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.waitForFunction(() => typeof renderCompromisesPanel === "function");
+    assert.equal(await page.locator("#resetTablesBtn").count(), 0);
 
     const result = await page.evaluate(() => {
       const defaults = normalizeTableSettings({}).keepKeysAfterCompromise;
