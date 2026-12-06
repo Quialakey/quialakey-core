@@ -4495,8 +4495,9 @@ body.is-moving-key .photo-hover {
 }
 
 @media (orientation: landscape) and (pointer: coarse) {
-  .workspace {
-    padding: 8px 6px;
+  .workspace,
+  .is-tablet-device .workspace {
+    padding: calc(42px + env(safe-area-inset-top, 0px)) 6px 8px;
   }
 
   .key-status-filter {
@@ -4590,10 +4591,22 @@ body.is-moving-key .photo-hover {
   }
 }
 
-@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
-  .workspace,
-  .is-tablet-device .workspace {
-    padding-top: calc(42px + env(safe-area-inset-top, 0px));
+@media (orientation: landscape) and (pointer: coarse) and (min-width: 1041px) {
+  .topbar {
+    grid-template-rows: auto auto;
+    row-gap: 12px;
+  }
+
+  .topbar > .header-utility {
+    position: static;
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .topbar > .registry-switcher,
+  .topbar > .app-title-container,
+  .topbar > .top-actions {
+    grid-row: 2;
   }
 }
 

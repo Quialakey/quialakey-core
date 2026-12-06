@@ -5,9 +5,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
   try {
-    for (const tabletClass of [false, true]) {
+    for (const { width, height, tabletClass } of [
+      { width: 932, height: 430, tabletClass: false },
+      { width: 932, height: 430, tabletClass: true },
+      { width: 1180, height: 600, tabletClass: false },
+      { width: 1180, height: 600, tabletClass: true },
+    ]) {
       const page = await browser.newPage({
-        viewport: { width: 932, height: 430 },
+        viewport: { width, height },
         hasTouch: true,
         isMobile: true,
       });
@@ -23,13 +28,21 @@ async function main() {
               <a class="agency-site-link">quialakey.com</a>
             </div>
             <div class="registry-switcher">Changer de tableau</div>
+            <div class="app-title-container"><h1>LOCATION</h1></div>
+            <div class="top-actions">Archives</div>
           </header>
         </section></main>
       `);
       if (tabletClass) await page.evaluate(() => document.documentElement.classList.add("is-tablet-device"));
       await page.addStyleTag({ path: path.resolve(__dirname, "../styles.css") });
-      const top = await page.locator(".agency-sign-out").evaluate((element) => element.getBoundingClientRect().top);
-      assert.ok(top >= 20, `Landscape header clips at ${top}px (tablet class: ${tabletClass})`);
+      const positions = await page.evaluate(() => ({
+        linksTop: document.querySelector(".agency-sign-out").getBoundingClientRect().top,
+        linksBottom: document.querySelector(".header-utility").getBoundingClientRect().bottom,
+        switcherTop: document.querySelector(".registry-switcher").getBoundingClientRect().top,
+      }));
+      assert.ok(positions.linksTop >= 30, `Landscape header clips at ${positions.linksTop}px (${width}x${height}, tablet: ${tabletClass})`);
+      assert.ok(positions.linksBottom <= positions.switcherTop,
+        `Landscape header overlaps the switcher (${width}x${height}, tablet: ${tabletClass})`);
       await page.close();
     }
     console.log("Landscape agency header clears the top edge on phones and tablet-class devices.");
