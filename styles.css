@@ -111,8 +111,8 @@ body.is-access-loading .startup-loading {
   border-radius: 0;
   color: #ffffff;
   background: rgba(75, 80, 78, 0.7);
-  backdrop-filter: grayscale(0.9) blur(1px);
-  -webkit-backdrop-filter: grayscale(0.9) blur(1px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   cursor: pointer;
   opacity: 0;
   visibility: hidden;
