@@ -1,0 +1,10 @@
+{
+  "appId": "com.quialakey.app",
+  "appName": "Quialakey",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#17392d",
+    "scrollEnabled": true
+  }
+}

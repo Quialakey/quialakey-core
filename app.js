@@ -22,6 +22,8 @@ const defaultAddressReplacements = [
   { id: "esplanade", word: "Esplanade", replacement: "Esp." },
 ];
 const rawAgencyConfig = globalThis.QUIALAKEY_CONFIG || {};
+const isCapacitorNativeApp =
+  location.protocol === "capacitor:" || Boolean(globalThis.Capacitor?.isNativePlatform?.());
 let agencyId =
   String(rawAgencyConfig.agencyId || "default-agency")
     .normalize("NFD")
@@ -928,7 +930,8 @@ let sharedAgencySession = null;
 let nextSharedSessionCheckAt = 0;
 let resolveSharedAgencyLogin = null;
 let sharedAgencyLoginPromise = null;
-let rememberedAgencyRestorePending = sharedProjectMode && Boolean(getRememberedAgencyLogin());
+let rememberedAgencyRestorePending =
+  sharedProjectMode && !isCapacitorNativeApp && Boolean(getRememberedAgencyLogin());
 let sharedInitialCloudLoading = rememberedAgencyRestorePending;
 let didAttemptRememberedAgencyRestore = false;
 let sharedAuthClientPersistence = null;
@@ -1088,7 +1091,7 @@ async function getSharedAgencyAuthClient() {
   if (!sharedProjectMode) return null;
   if (!supabaseClient) throw new Error("Configuration de l'agence incomplete.");
   const library = await loadCloudRealtimeLibrary();
-  const persistSession = Boolean(getRememberedAgencyLogin() || accessRememberInput?.checked);
+  const persistSession = !isCapacitorNativeApp && Boolean(getRememberedAgencyLogin() || accessRememberInput?.checked);
   if (cloudRealtimeClient && sharedAuthClientPersistence !== persistSession && !sharedAgencySession) {
     cloudRealtimeClient = null;
   }
@@ -1244,7 +1247,9 @@ async function signInSharedAgency() {
   }
   selectSharedAgency(selectedAgency);
   sharedAgencySession = data.session;
-  if (accessRememberInput?.checked) window.localStorage.setItem(rememberedAgencyStorageKey, enteredCode);
+  if (!isCapacitorNativeApp && accessRememberInput?.checked) {
+    window.localStorage.setItem(rememberedAgencyStorageKey, enteredCode);
+  }
   else forgetRememberedAgency();
   if (accessCodeInput) accessCodeInput.value = "";
   if (accessError) accessError.hidden = true;
@@ -12784,6 +12789,11 @@ if (sharedProjectMode) {
   if (accessAgencyCodeInput) accessAgencyCodeInput.hidden = false;
   if (accessCodeLabel) accessCodeLabel.textContent = "Mot de passe";
   if (accessRememberInput?.parentElement) accessRememberInput.parentElement.hidden = false;
+  if (isCapacitorNativeApp) {
+    if (accessRememberInput) accessRememberInput.checked = false;
+    if (accessRememberInput?.parentElement) accessRememberInput.parentElement.hidden = true;
+    forgetRememberedAgency();
+  }
   if (accessError) accessError.textContent = "Code agence ou mot de passe incorrect.";
   updateAccessLockState();
 } else if (accessCodeInput) {

@@ -1,0 +1,73 @@
+name: Build Quialakey iOS
+
+on:
+  push:
+    branches:
+      - ios-app
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile iPhone app
+    runs-on: xcode-27
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Set up npm 12
+        run: npm install --global npm@12
+
+      - name: Install Capacitor
+        working-directory: mobile
+        run: npm install
+
+      - name: Approve the icon generator binary setup
+        working-directory: mobile
+        run: |
+          npm install-scripts approve sharp
+          npm rebuild sharp
+
+      - name: Prepare app assets
+        working-directory: mobile
+        run: npm run build
+
+      - name: Generate iOS project
+        working-directory: mobile
+        run: npx cap add ios
+
+      - name: Generate Quialakey app icon
+        working-directory: mobile
+        run: >-
+          npx @capacitor/assets generate --ios
+          --iconBackgroundColor '#17392d'
+          --splashBackgroundColor '#17392d'
+
+      - name: Sync iOS project
+        working-directory: mobile
+        run: npx cap sync ios
+
+      - name: Compile iOS app
+        working-directory: mobile
+        run: >-
+          xcodebuild
+          -project ios/App/App.xcodeproj
+          -scheme App
+          -configuration Release
+          -sdk iphoneos
+          -derivedDataPath build/DerivedData
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload compiled app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Quialakey-iOS-unsigned
+          path: mobile/build/DerivedData/Build/Products/Release-iphoneos/App.app
+          if-no-files-found: error

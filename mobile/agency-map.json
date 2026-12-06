@@ -1,0 +1,19 @@
+{
+  "sharedProjectMode": true,
+  "agencyLogins": {
+    "3101": {
+      "agencyId": "century21lesminimes",
+      "agencyName": "Century 21 Les Minimes",
+      "websiteUrl": "https://www.century21-minimes-toulouse.com/"
+    },
+    "0000": {
+      "agencyId": "quialakeycentury21",
+      "agencyName": "Quialakey"
+    },
+    "8201": {
+      "agencyId": "century21lestroisrivieres",
+      "agencyName": "Century 21 Les Trois Rivières",
+      "websiteUrl": "https://www.century21-ltr-bressols.com/"
+    }
+  }
+}
