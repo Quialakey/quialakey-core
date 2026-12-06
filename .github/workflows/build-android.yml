@@ -3,7 +3,7 @@ name: Build Quialakey Android
 on:
   push:
     branches:
-      - android-app
+      - ios-app
   workflow_dispatch:
 
 permissions:
