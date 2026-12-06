@@ -4591,8 +4591,9 @@ body.is-moving-key .photo-hover {
 }
 
 @media (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
-  .workspace {
-    padding-top: calc(30px + env(safe-area-inset-top, 0px));
+  .workspace,
+  .is-tablet-device .workspace {
+    padding-top: calc(42px + env(safe-area-inset-top, 0px));
   }
 }
 
