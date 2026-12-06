@@ -4324,7 +4324,7 @@ body.is-moving-key .photo-hover {
   }
 
   .workspace {
-    padding-top: calc(18px + env(safe-area-inset-top, 0px));
+    padding-top: calc(42px + env(safe-area-inset-top, 0px));
   }
 
   .header-utility {
@@ -4576,6 +4576,10 @@ body.is-moving-key .photo-hover {
     grid-auto-rows: 150px;
   }
 
+  .key-grid[data-view-mode="photo"] .category-title {
+    min-height: 0;
+  }
+
   .key-grid[data-view-mode="photo"] .key-tile.photo-view {
     padding: 4px 4px 15px;
   }
@@ -4583,6 +4587,12 @@ body.is-moving-key .photo-hover {
   .key-grid[data-view-mode="photo"] .key-photo-content {
     border-radius: 4px;
     background: rgba(255, 255, 255, 0.36);
+  }
+}
+
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+  .workspace {
+    padding-top: calc(30px + env(safe-area-inset-top, 0px));
   }
 }
 

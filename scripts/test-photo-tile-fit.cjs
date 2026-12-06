@@ -48,6 +48,29 @@ async function main() {
       assert.equal(result.naturalHeight, result.naturalWidth * 2);
       await page.close();
     }
+    const landscapePage = await browser.newPage({
+      viewport: { width: 932, height: 430 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    await landscapePage.setContent(`
+      <div class="key-grid" data-view-mode="photo">
+        <div class="category-row">
+          <div class="category-title">T1</div>
+          <div class="key-row">
+            <span class="key-tile-shell photo-view-shell"><button class="key-tile photo-view">T1 #1</button></span>
+            <span class="key-tile-shell photo-view-shell"><button class="key-tile photo-view">T1 #2</button></span>
+          </div>
+        </div>
+      </div>
+    `);
+    await landscapePage.addStyleTag({ path: path.resolve(__dirname, "../styles.css") });
+    const heights = await landscapePage.evaluate(() => ({
+      category: document.querySelector(".category-title").getBoundingClientRect().height,
+      tile: document.querySelector(".key-tile").getBoundingClientRect().height,
+    }));
+    assert.equal(heights.category, heights.tile, "Landscape category label must match photo tile height");
+    await landscapePage.close();
     console.log("Portrait photos remain fully visible in desktop, tablet, and mobile tiles.");
   } finally {
     await browser.close();
