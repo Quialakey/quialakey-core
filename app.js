@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261206-10";
+const appBuildVersion = "20261209-1";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -10570,6 +10570,7 @@ async function addMovement(type, options = {}) {
   const sourceRegistry = activeRegistry;
   const sourceArchiveId = selectedArchiveRecord?.id || "";
   const isNewKeyDraft = isPendingNewKeyDraft(key.id);
+  const entryPhotoSets = isNewKeyDraft ? key.sets : [];
   if (isNewKeyDraft && type !== "in") {
     alert("Valide d'abord la création de cette fiche avec le bouton Entré.");
     return;
@@ -10593,7 +10594,7 @@ async function addMovement(type, options = {}) {
   if (type === "out") checkoutSets.forEach((set) => showCheckoutReservationWarning(set));
   const evidence = normalizeMovementSignatureResult(
     await promptMovementSignature(type === "out" ? "Sorti" : isReturningAfterCheckout ? "Rentr\u00e9" : "Entr\u00e9",
-      type === "out" ? checkoutSets : []));
+      type === "out" ? checkoutSets : entryPhotoSets));
   if (!evidence) return;
   if (activeRegistry !== sourceRegistry || (selectedArchiveRecord?.id || "") !== sourceArchiveId ||
     getSelectedKey()?.id !== key.id || getSelectedSet()?.id !== selectedSet.id ||
@@ -10607,7 +10608,8 @@ async function addMovement(type, options = {}) {
     phone: formatPhoneNumber(forcedPhone || movementPhoneInput.value),
     note: formatSentenceStart(options.note ?? movementNoteInput.value).trim(),
     signature: evidence.signature,
-    movementPhoto: evidence.movementPhotos?.[selectedSet.id] || evidence.movementPhoto,
+    movementPhoto: evidence.movementPhotos?.[selectedSet.id] || evidence.movementPhoto ||
+      (isNewKeyDraft ? selectedSet.photo : ""),
     returnReason: type === "in" && isReturningAfterCheckout ? "returned" : "created",
     date: new Intl.DateTimeFormat("fr-FR", {
       dateStyle: "short",
@@ -10701,7 +10703,8 @@ async function addMovement(type, options = {}) {
     const createdSets = setsToEnter
       ? key.sets.map((set) => {
           if (!setsToEnter.some((pendingSet) => pendingSet.id === set.id)) return set;
-          const setEntry = set.id === selectedSet.id ? entry : { ...entry, id: createHistoryId() };
+          const setEntry = { ...entry, id: set.id === selectedSet.id ? entry.id : createHistoryId(),
+            movementPhoto: evidence.movementPhotos?.[set.id] || evidence.movementPhoto || set.photo || "" };
           return {
             ...set,
             status: "available",
