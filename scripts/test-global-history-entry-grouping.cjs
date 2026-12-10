@@ -85,6 +85,39 @@ async function main() {
     page.once("dialog", (dialog) => dialog.accept());
     await page.locator('#globalHistoryList li[data-history-key-id="T2-4"][data-grouped-history-ids]').click({ modifiers: ["Control"] });
     assert.equal(await page.locator('#globalHistoryList li[data-history-key-id="T2-4"][data-history-action="in"]').count(), 0);
+    await page.evaluate(() => {
+      for (const [registry, keyId, status, owner, actor, phone, archivedAt] of [
+        ["location", "T2-15", "Loué", "GASTON", "Soraya EL YACOUBI", "06 81 17 45 53", "2026-12-10T08:50:00Z"],
+        ["transaction", "T3-12", "Compromis", "ANDRIEU", "Jean DALGIER", "06 12 15 09 55", "2026-12-07T12:45:00Z"],
+      ]) {
+        const [category, number] = keyId.split("-");
+        const key = { id: keyId, category, number: Number(number), owner, property: "Rue Test",
+          sets: [{ ...makeKeySet("main"), history: [{
+            id: `history-${keyId}`, type: "rented", person: actor, phone,
+            date: formatArchiveDate(archivedAt),
+          }] }] };
+        const config = registryConfig[registry];
+        setRuntimeStorageValue(config.archivesStorageKey, JSON.stringify([{
+          id: `archive-${keyId}`, reason: "rented", archivedAt, key,
+        }]));
+        const activities = loadActivityLog();
+        activities.push({ id: `activity-${keyId}`, date: new Date(Date.parse(archivedAt) - 60000).toISOString(),
+          action: status, title: keyId.replace("-", " #"),
+          details: `${owner} - Rue Test - ${actor}`, registry, keyId });
+        setRuntimeStorageValue(appActivityLogStorageKey, JSON.stringify(activities));
+      }
+      renderGlobalHistoryItems(globalHistoryList);
+    });
+    const archiveRows = await page.locator('#globalHistoryList li[data-history-action="signed"]').evaluateAll((items) =>
+      items.filter((item) => ["T2-15", "T3-12"].includes(item.dataset.historyKeyId))
+        .map((item) => ({ keyId: item.dataset.historyKeyId, title: item.querySelector("strong")?.textContent,
+          meta: item.querySelector("small")?.textContent })));
+    assert.equal(archiveRows.filter((row) => row.keyId === "T2-15").length, 1);
+    assert.equal(archiveRows.filter((row) => row.keyId === "T3-12").length, 1);
+    assert.equal(archiveRows.find((row) => row.keyId === "T2-15")?.title, "T2 #15 - Loué - GASTON");
+    assert.equal(archiveRows.find((row) => row.keyId === "T3-12")?.title, "T3 #12 - Compromis - ANDRIEU");
+    assert.match(archiveRows.find((row) => row.keyId === "T2-15")?.meta || "", /Soraya EL YACOUBI - 06 81 17 45 53/);
+    assert.match(archiveRows.find((row) => row.keyId === "T3-12")?.meta || "", /Jean DALGIER - 06 12 15 09 55/);
     console.log("Simultaneous initial entries form one global-history row; separate entries remain separate.");
   } finally {
     await browser?.close();

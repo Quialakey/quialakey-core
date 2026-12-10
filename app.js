@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261209-1";
+const appBuildVersion = "20261210-1";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -7072,6 +7072,16 @@ function renderGlobalHistoryItems(targetList = globalHistoryList, registryFilter
   };
   activityEntries.forEach((entry, index) => {
     activityEntries[index] = completeActivityTitleFromRegistry(entry);
+  });
+  const archiveStatusEntries = registryEntries.filter((entry) =>
+    entry.archiveId && ["Loué", "Compromis"].includes(entry.action));
+  activityEntries = activityEntries.filter((entry) => {
+    if (!["Loué", "Compromis"].includes(entry.action)) return true;
+    const keyId = entry.keyId || getKeyIdFromHistoryTitle(entry.title);
+    return !archiveStatusEntries.some((archiveEntry) =>
+      archiveEntry.registry === entry.registry && archiveEntry.keyId === keyId &&
+      archiveEntry.action === entry.action &&
+      Math.abs(archiveEntry.timestamp - entry.timestamp) <= 120000);
   });
   const getDeduplicationKey = (entry) => {
     const actionClass = getActionClass(entry.action);
