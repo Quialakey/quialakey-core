@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261216-1";
+const appBuildVersion = "20261216-2";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -1703,8 +1703,9 @@ function saveHiddenGlobalHistoryIds(hiddenIds) {
 
 function logActivity(action, title, details = "", context = {}) {
   const entries = loadActivityLog();
+  const id = `activity-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   entries.unshift({
-    id: `activity-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    id,
     date: new Date().toISOString(),
     action,
     title,
@@ -1715,6 +1716,7 @@ function logActivity(action, title, details = "", context = {}) {
     ...(context.setId ? { setId: context.setId } : {}),
     ...(context.movementId ? { movementId: context.movementId } : {}),
   });
+  if (undoSnapshot) (undoSnapshot.createdActivityIds ||= []).push(id);
   saveActivityLog(entries);
 }
 
@@ -3961,6 +3963,14 @@ function rememberUndoStep() {
 }
 
 function restoreStorageSnapshot(snapshot) {
+  const newArchiveHistoryIds = Object.keys(registryConfig).flatMap((registry) => {
+    const storageKey = registryConfig[registry].archivesStorageKey;
+    const previousIds = new Set((parseStorageValue(snapshot.storage[storageKey]) || []).map((record) => record.id));
+    const addedIds = new Set(parseStoredArray(storageKey, []).map((record) => record.id)
+      .filter((id) => !previousIds.has(id)));
+    return addedIds.size ? getRegistryHistoryEntries(registry)
+      .filter((entry) => addedIds.has(entry.archiveId)).map(getGlobalHistoryEntryId) : [];
+  });
   const changedKeys = [];
   getBackupStorageKeys().forEach((key) => {
     const value = snapshot.storage[key];
@@ -3971,6 +3981,10 @@ function restoreStorageSnapshot(snapshot) {
     changedKeys.push(key);
   });
   changedKeys.forEach((key) => dirtyCloudKeys.add(key));
+  const hiddenIds = loadHiddenGlobalHistoryIds();
+  [...(snapshot.createdActivityIds || []).map((id) => `activity:${id}`), ...newArchiveHistoryIds]
+    .forEach((id) => hiddenIds.add(id));
+  if (hiddenIds.size !== loadHiddenGlobalHistoryIds().size) saveHiddenGlobalHistoryIds(hiddenIds);
   savePendingCloudKeys();
   Promise.all(changedKeys.map(syncStorageKeyToCloud));
 }
@@ -4101,13 +4115,13 @@ async function undoPreviousStep() {
       return;
     }
     const { registry, key, movements: reservedSets } = reservationGroup;
-    const movements = reservedSets.map(({ set, reservation }) => ({
+    const movements = reservedSets.map(({ set, entry: reservedEntry, reservation }) => ({
       set,
       entry: {
         id: createHistoryId(), type: "cancel-reservation", person: reservation.person || "",
         company: reservation.company || "", phone: reservation.phone || "",
         note: `Annulation r\u00e9servation du ${reservation.reservationDate || ""}`.trim(),
-        reservationId: reservation.id, date: getMovementDateText(),
+        reservationId: reservation.id, undoOfMovementId: reservedEntry.id, date: getMovementDateText(),
       },
       changes: { reservations: set.reservations.filter((item) => item.id !== reservation.id) },
     }));
@@ -6651,7 +6665,7 @@ function getRegistryHistoryEntries(registry) {
 
   registryKeys.forEach((key) => {
     key.sets.forEach((set) => {
-      set.history.forEach((movement) => {
+      getVisibleHistoryMovements(set.history).forEach((movement) => {
         const isReservationMovement = movement.type === "reserved";
         const movementDetails = isReservationMovement
           ? [
@@ -6721,6 +6735,12 @@ function getRegistryHistoryEntries(registry) {
   });
 
   return entries;
+}
+
+function getVisibleHistoryMovements(history = []) {
+  const undoneIds = new Set(history.flatMap((entry) =>
+    entry.undoOfMovementId ? [entry.id, entry.undoOfMovementId] : []));
+  return history.filter((entry) => !undoneIds.has(entry.id));
 }
 
 function getActionClass(action) {
@@ -7024,6 +7044,17 @@ function renderGlobalHistoryItems(targetList = globalHistoryList, registryFilter
 
     return !latestCreation || latestCreation.timestamp <= entry.timestamp;
   });
+  const undoneMovementIdentities = new Set();
+  ["location", "transaction"].forEach((registry) => {
+    parseStoredArray(registryConfig[registry].keysStorageKey, makeInitialKeys()).map(normalizeKey)
+      .forEach((key) => key.sets.forEach((set) => set.history.forEach((entry) => {
+        if (!entry.undoOfMovementId) return;
+        [entry.id, entry.undoOfMovementId].forEach((id) =>
+          undoneMovementIdentities.add([registry, key.id, set.id, id].join("|")));
+      })));
+  });
+  activityEntries = activityEntries.filter((entry) => !undoneMovementIdentities.has(
+    [entry.registry, entry.keyId, entry.setId, entry.movementId].join("|")));
   const registryEntries = ["location", "transaction"].flatMap(getRegistryHistoryEntries).map((entry) => ({
     ...entry,
     source: "registry",
@@ -9708,7 +9739,7 @@ function renderPanel() {
   keyHistoryToggleBtn.classList.toggle("is-expanded", isHistoryExpanded);
   keyHistoryToggleBtn.setAttribute("aria-expanded", String(isHistoryExpanded));
   keyHistoryToggleBtn.setAttribute("aria-label", `${isHistoryExpanded ? "Masquer" : "Afficher"} l'historique${historySetSuffix}`);
-  const displayedHistory = [...selectedSet.history];
+  const displayedHistory = getVisibleHistoryMovements(selectedSet.history);
   const latestMovementEntry = getLatestMovementEntry(displayedHistory) || {};
   if (selectedArchiveRecord?.reason === "removed" && !displayedHistory.some((entry) => entry.type === "removed")) {
     displayedHistory.unshift({

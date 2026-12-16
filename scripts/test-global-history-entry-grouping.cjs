@@ -124,6 +124,55 @@ async function main() {
     assert.equal(archiveRows.find((row) => row.keyId === "T3-12")?.title, "T3 #12 - Compromis - ANDRIEU");
     assert.match(archiveRows.find((row) => row.keyId === "T2-15")?.meta || "", /Soraya EL YACOUBI - 06 81 17 45 53/);
     assert.match(archiveRows.find((row) => row.keyId === "T3-12")?.meta || "", /Jean DALGIER - 06 12 15 09 55/);
+    const undoResult = await page.evaluate(async () => {
+      activeRegistry = "location";
+      saveActiveRegistry();
+      const config = registryConfig.location;
+      const key = { id: "T2-20", category: "T2", number: 20, owner: "TEST UNDO", property: "Rue Test",
+        sets: [{ ...makeKeySet("main"), history: [] }] };
+      const beforeKeys = [...loadKeysForRegistry("location"), key];
+      setRuntimeStorageValue(config.keysStorageKey, JSON.stringify(beforeKeys));
+      keys = loadKeysForRegistry("location");
+      selectedId = key.id;
+      selectedSetId = "main";
+      rememberUndoStep();
+      const archivedAt = "2026-12-10T10:00:00Z";
+      const archive = { id: "archive-undo", reason: "rented", archivedAt, key };
+      setRuntimeStorageValue(config.archivesStorageKey, JSON.stringify([...loadArchives(), archive]));
+      logActivity("Loué", "T2 #20", "TEST UNDO - Rue Test - Conseiller Test", { keyId: key.id });
+      const activityBeforeUndo = getRuntimeStorageValue(appActivityLogStorageKey);
+      setRuntimeStorageValue(config.keysStorageKey, JSON.stringify(beforeKeys.filter((item) => item.id !== key.id)));
+      await undoPreviousStep();
+      setRuntimeStorageValue(appActivityLogStorageKey,
+        mergeActivityLogValues(getRuntimeStorageValue(appActivityLogStorageKey), activityBeforeUndo));
+      renderGlobalHistoryItems(globalHistoryList, "location");
+      const locationRows = [...globalHistoryList.querySelectorAll("li")]
+        .filter((item) => item.dataset.historyKeyId === key.id).length;
+      renderGlobalHistoryItems(globalHistoryList);
+      return { locationRows, globalRows: [...globalHistoryList.querySelectorAll("li")]
+        .filter((item) => item.dataset.historyKeyId === key.id).length,
+        archivePresent: loadArchives().some((item) => item.id === archive.id),
+        keyRestored: loadKeysForRegistry("location").some((item) => item.id === key.id),
+        keyHistoryRows: loadKeysForRegistry("location").find((item) => item.id === key.id)?.sets[0].history.length,
+        hiddenActivity: [...loadHiddenGlobalHistoryIds()].some((id) => id.startsWith("activity:activity-")) };
+    });
+    assert.deepEqual(undoResult, { locationRows: 0, globalRows: 0, archivePresent: false,
+      keyRestored: true, keyHistoryRows: 0, hiddenActivity: true });
+    const undoneMovementResult = await page.evaluate(() => {
+      const config = registryConfig.location;
+      const key = { id: "T2-21", category: "T2", number: 21, owner: "SORTIE TEST", property: "Rue Test",
+        sets: [{ ...makeKeySet("main"), history: [
+          { id: "history-undo", type: "in", returnReason: "undo-checkout", undoOfMovementId: "history-out",
+            date: "10/12/2026 12:00", person: "Conseiller Test" },
+          { id: "history-out", type: "out", date: "10/12/2026 11:59", person: "Conseiller Test" },
+        ] }] };
+      setRuntimeStorageValue(config.keysStorageKey,
+        JSON.stringify([...loadKeysForRegistry("location"), key]));
+      renderGlobalHistoryItems(globalHistoryList, "location");
+      return { rows: [...globalHistoryList.querySelectorAll("li")].filter((item) => item.dataset.historyKeyId === key.id).length,
+        keyHistoryRows: getVisibleHistoryMovements(key.sets[0].history).length };
+    });
+    assert.deepEqual(undoneMovementResult, { rows: 0, keyHistoryRows: 0 });
     console.log("Simultaneous initial entries form one global-history row; separate entries remain separate.");
   } finally {
     await browser?.close();
