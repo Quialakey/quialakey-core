@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261210-1";
+const appBuildVersion = "20261216-1";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -7460,6 +7460,24 @@ function renderGlobalHistoryItems(targetList = globalHistoryList, registryFilter
     if (actionClass !== "reserved" && visibleDetails) item.append(details);
     item.append(device);
     targetList.append(item);
+  });
+  const signedStatusRows = new Map();
+  [...targetList.querySelectorAll('li[data-history-action="signed"]')].forEach((item) => {
+    if (!/ - (?:Loué|Compromis) - /.test(item.querySelector("strong")?.textContent || "")) return;
+    const identity = [item.dataset.historyRegistry, item.dataset.historyKeyId,
+      item.querySelector("strong")?.textContent, item.querySelector("small")?.textContent].join("|");
+    const previous = signedStatusRows.get(identity);
+    if (!previous) {
+      signedStatusRows.set(identity, item);
+      return;
+    }
+    const kept = previous.dataset.historyArchiveId ? previous : item;
+    const duplicate = kept === previous ? item : previous;
+    const groupedIds = [kept, duplicate].flatMap((row) => row.dataset.groupedHistoryIds
+      ? JSON.parse(row.dataset.groupedHistoryIds) : [row.dataset.globalHistoryId]);
+    kept.dataset.groupedHistoryIds = JSON.stringify([...new Set(groupedIds)]);
+    if (kept !== previous) signedStatusRows.set(identity, kept);
+    duplicate.remove();
   });
 }
 

@@ -97,9 +97,12 @@ async function main() {
             date: formatArchiveDate(archivedAt),
           }] }] };
         const config = registryConfig[registry];
-        setRuntimeStorageValue(config.archivesStorageKey, JSON.stringify([{
-          id: `archive-${keyId}`, reason: "rented", archivedAt, key,
-        }]));
+        setRuntimeStorageValue(config.archivesStorageKey, JSON.stringify([
+          { id: `archive-${keyId}`, reason: "rented", archivedAt, key },
+          { id: `archive-${keyId}-duplicate`, reason: "rented", archivedAt, key },
+          { id: `archive-${keyId}-next-day`, reason: "rented",
+            archivedAt: new Date(Date.parse(archivedAt) + 86400000).toISOString(), key },
+        ]));
         const activities = loadActivityLog();
         activities.push({ id: `activity-${keyId}`, date: new Date(Date.parse(archivedAt) - 60000).toISOString(),
           action: status, title: keyId.replace("-", " #"),
@@ -111,9 +114,12 @@ async function main() {
     const archiveRows = await page.locator('#globalHistoryList li[data-history-action="signed"]').evaluateAll((items) =>
       items.filter((item) => ["T2-15", "T3-12"].includes(item.dataset.historyKeyId))
         .map((item) => ({ keyId: item.dataset.historyKeyId, title: item.querySelector("strong")?.textContent,
-          meta: item.querySelector("small")?.textContent })));
-    assert.equal(archiveRows.filter((row) => row.keyId === "T2-15").length, 1);
-    assert.equal(archiveRows.filter((row) => row.keyId === "T3-12").length, 1);
+          meta: item.querySelector("small")?.textContent, registry: item.dataset.historyRegistry,
+          archiveId: item.dataset.historyArchiveId })));
+    assert.equal(archiveRows.filter((row) => row.keyId === "T2-15").length, 2);
+    assert.equal(archiveRows.filter((row) => row.keyId === "T3-12").length, 2);
+    assert.equal(archiveRows.filter((row) => row.keyId === "T2-15" && row.meta.startsWith("10/12/2026")).length, 1);
+    assert.equal(archiveRows.filter((row) => row.keyId === "T3-12" && row.meta.startsWith("07/12/2026")).length, 1);
     assert.equal(archiveRows.find((row) => row.keyId === "T2-15")?.title, "T2 #15 - Loué - GASTON");
     assert.equal(archiveRows.find((row) => row.keyId === "T3-12")?.title, "T3 #12 - Compromis - ANDRIEU");
     assert.match(archiveRows.find((row) => row.keyId === "T2-15")?.meta || "", /Soraya EL YACOUBI - 06 81 17 45 53/);
