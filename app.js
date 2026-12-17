@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261217-4";
+const appBuildVersion = "20261217-5";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -9167,7 +9167,7 @@ function openMovementReceipt(key, set, entry) {
 
 function getReceiptFileBaseName(key) {
   const address = String(key.property || "Adresse non renseignée");
-  return `ATTESTATION DE REMISE DE JEU DE CLÉS - ${keyLabel(key)} - ${address}`
+  return `Attestation de remise de jeu de clés - ${keyLabel(key)} - ${address}`
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, " ")
     .replace(/\s+/g, " ")
     .replace(/[. ]+$/g, "");

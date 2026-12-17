@@ -92,8 +92,8 @@ async function main() {
     const downloadPromise = page.waitForEvent("download");
     await popup.locator(".receipt-share-button").click();
     const download = await downloadPromise;
-    assert.equal(download.suggestedFilename(), "ATTESTATION DE REMISE DE JEU DE CLÉS - T2 #1 - 1 Rue Test.pdf");
-    assert.equal(await popup.title(), "ATTESTATION DE REMISE DE JEU DE CLÉS - T2 #1 - 1 Rue Test");
+    assert.equal(download.suggestedFilename(), "Attestation de remise de jeu de clés - T2 #1 - 1 Rue Test.pdf");
+    assert.equal(await popup.title(), "Attestation de remise de jeu de clés - T2 #1 - 1 Rue Test");
     const pdf = await fs.readFile(await download.path());
     assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
     assert.ok(pdf.length > 10000);
@@ -119,11 +119,11 @@ async function main() {
     await page.locator(".receipt-preview-share-button:not(:disabled)").click();
     await page.waitForFunction(() => Boolean(window.__sharedPdf));
     assert.deepEqual(await page.evaluate(() => window.__sharedPdf), {
-      name: "ATTESTATION DE REMISE DE JEU DE CLÉS - T2 #1 - 1 Rue Test.pdf", type: "application/pdf",
+      name: "Attestation de remise de jeu de clés - T2 #1 - 1 Rue Test.pdf", type: "application/pdf",
     });
     assert.equal(await page.evaluate(() => getReceiptFileBaseName({ category: "T3", number: 13,
       property: "12 Rue Fabre D'Eglantine" })),
-    "ATTESTATION DE REMISE DE JEU DE CLÉS - T3 #13 - 12 Rue Fabre D'Eglantine");
+    "Attestation de remise de jeu de clés - T3 #13 - 12 Rue Fabre D'Eglantine");
     console.log("History navigation and A4 PDF sharing work on desktop and touch devices.");
   } finally {
     await browser?.close();

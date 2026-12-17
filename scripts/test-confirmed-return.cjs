@@ -662,7 +662,7 @@ async function main() {
     await touchPage.waitForFunction(() => Boolean(window.__sharedReceipt));
     const sharedReceipt = await touchPage.evaluate(() => window.__sharedReceipt);
     assert.deepEqual(sharedReceipt, {
-      name: "ATTESTATION DE REMISE DE JEU DE CLÉS - T2 #1 - 1 Rue Test.pdf",
+      name: "Attestation de remise de jeu de clés - T2 #1 - 1 Rue Test.pdf",
       type: "application/pdf",
       header: "%PDF-",
     });
