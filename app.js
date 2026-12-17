@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261217-3";
+const appBuildVersion = "20261217-4";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -9138,7 +9138,7 @@ function openMovementReceipt(key, set, entry) {
       renderMovementReceipt(frame.contentWindow, key, set, entry, () => dialog.close(), true);
       printButton.disabled = false;
       shareButton.disabled = false;
-      shareButton.addEventListener("click", () => void shareReceiptPdf(frame.contentWindow, shareButton));
+      shareButton.addEventListener("click", () => void shareReceiptPdf(frame.contentWindow, key, shareButton));
     }, { once: true });
     dialog.append(controls, frame);
     dialog.addEventListener("close", () => {
@@ -9165,7 +9165,15 @@ function openMovementReceipt(key, set, entry) {
   }), { once: true });
 }
 
-async function prepareReceiptPdf(receiptWindow) {
+function getReceiptFileBaseName(key) {
+  const address = String(key.property || "Adresse non renseignée");
+  return `ATTESTATION DE REMISE DE JEU DE CLÉS - ${keyLabel(key)} - ${address}`
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/[. ]+$/g, "");
+}
+
+async function prepareReceiptPdf(receiptWindow, key) {
   if (!receiptWindow.html2pdf) {
     await new Promise((resolve, reject) => {
       const script = receiptWindow.document.createElement("script");
@@ -9190,19 +9198,19 @@ async function prepareReceiptPdf(receiptWindow) {
       html2canvas: { scale: 2, backgroundColor: "#ffffff", useCORS: true },
       jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
     }).from(page).outputPdf("blob");
-    return new File([blob], "attestation-remise-jeu-de-cles.pdf", { type: "application/pdf" });
+    return new File([blob], `${getReceiptFileBaseName(key)}.pdf`, { type: "application/pdf" });
   } finally {
     if (previousStyle === null) page.removeAttribute("style");
     else page.setAttribute("style", previousStyle);
   }
 }
 
-async function shareReceiptPdf(receiptWindow, button) {
+async function shareReceiptPdf(receiptWindow, key, button) {
   button.disabled = true;
   const label = button.textContent;
   button.textContent = "Préparation...";
   try {
-    const file = await prepareReceiptPdf(receiptWindow);
+    const file = await prepareReceiptPdf(receiptWindow, key);
     await shareReceiptFile(file);
   } catch {
     alert("Le PDF de cette attestation n'a pas pu être préparé.");
@@ -9233,6 +9241,7 @@ async function shareReceiptFile(file) {
 
 function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, embedded = false) {
   const receipt = receiptWindow.document;
+  receipt.title = getReceiptFileBaseName(key);
   if (embedded) receipt.body.classList.add("receipt-in-app");
 
   const element = (tag, className, value) => {
@@ -9259,7 +9268,7 @@ function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, emb
   });
   const shareButton = element("button", "receipt-share-button", "Partager");
   shareButton.type = "button";
-  shareButton.addEventListener("click", () => void shareReceiptPdf(receiptWindow, shareButton));
+  shareButton.addEventListener("click", () => void shareReceiptPdf(receiptWindow, key, shareButton));
   const closeButton = element("button", "receipt-close-button", "×");
   closeButton.type = "button";
   closeButton.title = "Fermer l'attestation";
