@@ -169,7 +169,54 @@ function checkSetRestore() {
   assert.equal(context.archives.length, 0);
 }
 
+function checkConcurrentArchiveSync() {
+  const context = {
+    Date, Map, Object, JSON,
+    registryConfig: { location: { archivesStorageKey: 'location-archives' } },
+    parseStorageValue: JSON.parse,
+    stringifyCloudValue: (value) => typeof value === 'string' ? value : JSON.stringify(value),
+    isKeysStorageKey: () => false,
+  };
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('function isArchiveStorageKey('),
+    source.indexOf('function finishSuccessfulCloudWrite(')), context);
+  const first = { id: 'first', archivedAt: '2026-12-17T15:00:00Z', key: { owner: 'TOSTO' } };
+  const second = { id: 'second', archivedAt: '2026-12-17T15:05:00Z', key: { owner: 'SUAU' } };
+  const merge = (local, remote, options = {}) => JSON.parse(context.prepareStorageValueForCloud(
+    'location-archives', JSON.stringify(local), remote, options));
+  assert.deepEqual(merge([first], [first, second], { fullReplace: true }).map((item) => item.id),
+    ['first', 'second']);
+  assert.deepEqual(merge([second], [first]).map((item) => item.id), ['first', 'second']);
+
+  const tombstone = { id: 'first', _quialakeyArchiveDeletedAt: '2026-12-17T16:00:00Z' };
+  assert.equal(merge([tombstone], [first, second]).find((item) => item.id === 'first')
+    ._quialakeyArchiveDeletedAt, tombstone._quialakeyArchiveDeletedAt);
+  assert.equal(merge([first], [tombstone, second]).find((item) => item.id === 'first')
+    ._quialakeyArchiveDeletedAt, tombstone._quialakeyArchiveDeletedAt);
+  const revived = { ...first, _quialakeyArchiveRevisionAt: '2026-12-17T16:01:00Z' };
+  assert.equal(merge([revived], [tombstone]).find((item) => item.id === 'first')
+    .key.owner, 'TOSTO');
+
+  const storage = new Map([['location-archives', JSON.stringify([first, second])]]);
+  Object.assign(context, {
+    cloudWriteDebounceMs: 300,
+    archives: [second],
+    normalizeKey: (key) => key,
+    getRegistryConfig: () => context.registryConfig.location,
+    getRuntimeStorageValue: (key) => storage.get(key) || null,
+    setRuntimeStorageValue: (key, value) => { storage.set(key, value); return true; },
+    markLocalEdit() {}, clearCloudOnlyStorageWarning() {}, scheduleStorageKeySync() {},
+  });
+  vm.runInContext(source.slice(source.indexOf('function normalizeArchive('),
+    source.indexOf('function migrateArchivedSlots(')), context);
+  context.saveArchives(['first']);
+  assert.equal(JSON.parse(storage.get('location-archives')).find((item) => item.id === 'first')
+    ._quialakeyArchiveDeletedAt?.length > 0, true);
+  assert.deepEqual(Array.from(context.loadArchives(), (item) => item.id), ['second']);
+}
+
 (async () => {
+  checkConcurrentArchiveSync();
   checkSetRestore();
   let count = 0;
   for (const registry of ['location', 'transaction']) {

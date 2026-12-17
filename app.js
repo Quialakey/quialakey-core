@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261217-1";
+const appBuildVersion = "20261217-2";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -2906,8 +2906,38 @@ function mergeHiddenHistoryValues(localValue, remoteValue) {
   return stringifyCloudValue([...new Set([...remoteIds, ...localIds])]);
 }
 
+function isArchiveStorageKey(storageKey) {
+  return Object.values(registryConfig).some((config) => config.archivesStorageKey === storageKey);
+}
+
+function archiveRecordRevision(record) {
+  return Date.parse(record?._quialakeyArchiveDeletedAt || record?._quialakeyArchiveRevisionAt || record?.archivedAt || "") || 0;
+}
+
+function mergeArchiveRecordValues(localValue, remoteValue) {
+  const localRecords = typeof localValue === "string" ? parseStorageValue(localValue) : localValue;
+  const remoteRecords = typeof remoteValue === "string" ? parseStorageValue(remoteValue) : remoteValue;
+  if (!Array.isArray(localRecords) || !Array.isArray(remoteRecords)) return localValue;
+
+  const byId = new Map();
+  [...remoteRecords, ...localRecords].forEach((record) => {
+    if (!record?.id) return;
+    const previous = byId.get(record.id);
+    const revision = archiveRecordRevision(record);
+    const previousRevision = archiveRecordRevision(previous);
+    if (!previous || revision > previousRevision ||
+      (revision === previousRevision && (record._quialakeyArchiveDeletedAt || !previous._quialakeyArchiveDeletedAt))) {
+      byId.set(record.id, record);
+    }
+  });
+  return stringifyCloudValue([...byId.values()]);
+}
+
 function prepareStorageValueForCloud(storageKey, localValue, remoteValue = null, options = {}) {
   if (localValue === null) return null;
+  if (isArchiveStorageKey(storageKey) && remoteValue !== null) {
+    return mergeArchiveRecordValues(localValue, remoteValue);
+  }
   if (options.fullReplace) {
     return isKeysStorageKey(storageKey) ? protectLocalKeyEdits(storageKey, localValue) : localValue;
   }
@@ -3212,6 +3242,7 @@ function syncStorageKeyToCloud(storageKey, options = {}) {
     .catch(() => {})
     .then(async () => {
       let value = getRuntimeStorageValue(storageKey);
+      if (isArchiveStorageKey(storageKey) && value === null) value = "[]";
       let updatedAt = new Date().toISOString();
       const expectedUpdatedAt = cloudRowVersions.get(storageKey) || null;
       const { data: remoteRow, error: versionError } = await supabaseClient
@@ -3973,8 +4004,25 @@ function restoreStorageSnapshot(snapshot) {
   });
   const changedKeys = [];
   getBackupStorageKeys().forEach((key) => {
-    const value = snapshot.storage[key];
+    let value = snapshot.storage[key];
     const previousValue = getRuntimeStorageValue(key);
+    if (isArchiveStorageKey(key)) {
+      const targetRecords = value === null ? [] : parseStorageValue(value);
+      const currentRecords = parseStorageValue(previousValue) || [];
+      if (Array.isArray(targetRecords) && Array.isArray(currentRecords)) {
+        const now = new Date().toISOString();
+        const targetIds = new Set(targetRecords.map((record) => record.id));
+        const deletedIds = new Set(currentRecords.filter((record) => record._quialakeyArchiveDeletedAt)
+          .map((record) => record.id));
+        value = JSON.stringify([
+          ...targetRecords.map((record) => deletedIds.has(record.id) && !record._quialakeyArchiveDeletedAt
+            ? { ...record, _quialakeyArchiveRevisionAt: now } : record),
+          ...currentRecords.filter((record) => !targetIds.has(record.id))
+            .map((record) => record._quialakeyArchiveDeletedAt
+              ? record : { id: record.id, _quialakeyArchiveDeletedAt: now }),
+        ]);
+      }
+    }
     if (previousValue === value) return;
     saveStorageValue(key, value);
     markChangedKeySlots(key, getRuntimeStorageValue(key), previousValue);
@@ -4603,6 +4651,7 @@ function saveKeysForRegistry(registry, nextKeys) {
 function normalizeArchive(record) {
   return {
     id: record.id || `archive-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    ...(record._quialakeyArchiveRevisionAt ? { _quialakeyArchiveRevisionAt: record._quialakeyArchiveRevisionAt } : {}),
     scope: record.scope === "set" ? "set" : "key",
     reason: record.reason || record.archiveReason || "rented",
     archivedAt: record.archivedAt || new Date().toISOString(),
@@ -4618,17 +4667,23 @@ function loadArchives() {
 
   try {
     const parsed = JSON.parse(saved);
-    return Array.isArray(parsed) ? parsed.map(normalizeArchive) : [];
+    return Array.isArray(parsed) ? parsed.filter((record) => !record._quialakeyArchiveDeletedAt).map(normalizeArchive) : [];
   } catch {
     return [];
   }
 }
 
-function saveArchives() {
+function saveArchives(removedIds = []) {
   try {
     markLocalEdit();
     const storageKey = getRegistryConfig().archivesStorageKey;
-    const savedLocally = setRuntimeStorageValue(storageKey, JSON.stringify(archives));
+    const previous = parseStorageValue(getRuntimeStorageValue(storageKey)) || [];
+    const tombstones = Array.isArray(previous)
+      ? previous.filter((record) => record._quialakeyArchiveDeletedAt) : [];
+    const removedAt = new Date().toISOString();
+    const next = [...archives, ...tombstones.filter((record) => !removedIds.includes(record.id)),
+      ...removedIds.map((id) => ({ id, _quialakeyArchiveDeletedAt: removedAt }))];
+    const savedLocally = setRuntimeStorageValue(storageKey, JSON.stringify(next));
     if (!savedLocally && (!supabaseClient || !hasCompletedInitialCloudLoad)) {
       throw new Error("Stockage local indisponible.");
     }
@@ -6636,7 +6691,9 @@ function parseStoredArray(storageKey, fallback = []) {
 
   try {
     const parsed = JSON.parse(saved);
-    return Array.isArray(parsed) ? parsed : fallback;
+    return Array.isArray(parsed)
+      ? isArchiveStorageKey(storageKey) ? parsed.filter((record) => !record._quialakeyArchiveDeletedAt) : parsed
+      : fallback;
   } catch {
     return fallback;
   }
@@ -7177,8 +7234,11 @@ function renderGlobalHistoryItems(targetList = globalHistoryList, registryFilter
   };
   const normalizeMovementWord = (value) =>
     normalizeMovementWords(value);
-  const getGlobalHistoryActionLabel = (action) =>
-    String(action || "").toLocaleLowerCase("fr-FR").includes("cr\u00e9ation jeu") ? "Ajout jeu" : normalizeMovementWord(action);
+  const getGlobalHistoryActionLabel = (action) => {
+    const label = normalizeMovementWord(action);
+    if (/^annulation r[ée]servation$/i.test(label)) return "Annulation";
+    return String(action || "").toLocaleLowerCase("fr-FR").includes("cr\u00e9ation jeu") ? "Ajout jeu" : label;
+  };
   const removeRedundantRegistryLabel = (entry, value) => {
     const action = String(entry.action || "")
       .toLocaleLowerCase("fr-FR")
@@ -7378,15 +7438,31 @@ function renderGlobalHistoryItems(targetList = globalHistoryList, registryFilter
   const visibleEntries = entries.filter((entry) => !hiddenBatchEntries.has(entry))
     .map((entry) => groupedEntries.get(entry) || entry);
 
+  const recentCancellations = new Map();
+  const distinctVisibleEntries = visibleEntries.filter((entry) => {
+    if (entry.source !== "activity" || !/^annulation r[ée]servation$/i.test(entry.action)) return true;
+    const identity = [entry.registry, entry.keyId, entry.setId, entry.title, entry.details].join("|");
+    const previous = recentCancellations.get(identity);
+    if (previous && Math.abs(previous.timestamp - entry.timestamp) <= 30000) {
+      previous.groupedHistoryIds = [...new Set([
+        ...(previous.groupedHistoryIds || [getGlobalHistoryEntryId(previous)]),
+        getGlobalHistoryEntryId(entry),
+      ])];
+      return false;
+    }
+    recentCancellations.set(identity, entry);
+    return true;
+  });
+
   targetList.innerHTML = "";
-  if (!visibleEntries.length) {
+  if (!distinctVisibleEntries.length) {
     const item = document.createElement("li");
     item.textContent = "Aucun historique enregistré.";
     targetList.append(item);
     return;
   }
 
-  visibleEntries.forEach((entry) => {
+  distinctVisibleEntries.forEach((entry) => {
     const item = document.createElement("li");
     const title = document.createElement("strong");
     const reservationDateLine = document.createElement("strong");
@@ -8569,7 +8645,7 @@ function renderArchiveList(list, reason, emptyText, options = {}) {
           selectedId = null;
           selectedSetId = "main";
         }
-        saveArchives();
+        saveArchives([record.id]);
         renderArchivesPanel();
         renderCompromisesPanel();
         render();
@@ -8669,7 +8745,7 @@ function restoreArchive(recordId) {
     resetKeyInfoEditUnlock(restoredKey);
     logActivity("Restauration jeu", keyLabel(restoredKey), restoredKey.sets.at(-1).label);
     saveKeys();
-    saveArchives();
+    saveArchives([recordId]);
     render();
     return;
   }
@@ -8696,7 +8772,7 @@ function restoreArchive(recordId) {
   resetKeyInfoEditUnlock(restoredKey);
   logActivity("Restauration", keyLabel(restoredKey), [restoredKey.owner, restoredKey.property].filter(Boolean).join(" - "));
   saveKeys();
-  saveArchives();
+  saveArchives([recordId]);
   render();
 }
 

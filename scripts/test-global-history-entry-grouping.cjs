@@ -173,7 +173,25 @@ async function main() {
         keyHistoryRows: getVisibleHistoryMovements(key.sets[0].history).length };
     });
     assert.deepEqual(undoneMovementResult, { rows: 0, keyHistoryRows: 0 });
-    console.log("Simultaneous initial entries form one global-history row; separate entries remain separate.");
+    const cancellationRows = await page.evaluate(() => {
+      setRuntimeStorageValue(appActivityLogStorageKey, JSON.stringify([
+        { id: "cancel-1", date: "2026-12-17T11:19:56.000Z", action: "Annulation réservation",
+          title: "T2 #7 - MARTINEZ - Jeu 1", details: "Manon DEMOYEN", registry: "transaction",
+          keyId: "T2-7", setId: "main", movementId: "movement-1" },
+        { id: "cancel-2", date: "2026-12-17T11:20:07.000Z", action: "Annulation réservation",
+          title: "T2 #7 - MARTINEZ - Jeu 1", details: "Manon DEMOYEN", registry: "transaction",
+          keyId: "T2-7", setId: "main", movementId: "movement-2" },
+      ]));
+      renderGlobalHistoryItems(globalHistoryList, "transaction");
+      return [...globalHistoryList.querySelectorAll("li")]
+        .filter((item) => item.dataset.historyKeyId === "T2-7")
+        .map((item) => ({ title: item.querySelector("strong")?.textContent,
+          ids: JSON.parse(item.dataset.groupedHistoryIds || "[]") }));
+    });
+    assert.equal(cancellationRows.length, 1);
+    assert.match(cancellationRows[0].title, /^Annulation - /);
+    assert.equal(cancellationRows[0].ids.length, 2);
+    console.log("Initial entries and repeated reservation cancellations group correctly.");
   } finally {
     await browser?.close();
     await new Promise((resolve) => server.close(resolve));

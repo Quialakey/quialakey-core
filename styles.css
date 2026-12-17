@@ -3557,7 +3557,8 @@ body.is-moving-key .photo-hover {
 
 .receipt-preview-controls .receipt-preview-share-button {
   border-color: #2b6179;
-  color: #2b6179;
+  color: #fff;
+  background: #2b6179;
 }
 
 .receipt-preview-controls button:disabled {
