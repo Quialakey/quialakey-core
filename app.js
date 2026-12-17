@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261216-2";
+const appBuildVersion = "20261217-1";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -9018,6 +9018,8 @@ function openMovementReceipt(key, set, entry) {
     const controls = document.createElement("div");
     const backButton = document.createElement("button");
     const printButton = document.createElement("button");
+    const shareButton = document.createElement("button");
+    const actions = document.createElement("div");
     const returnFocus = document.activeElement;
     dialog.className = "receipt-preview-dialog";
     dialog.setAttribute("aria-label", "Attestation de remise de jeu de clés");
@@ -9034,12 +9036,26 @@ function openMovementReceipt(key, set, entry) {
       await Promise.all([...frame.contentDocument.images].map((image) => image.decode().catch(() => {})));
       frame.contentWindow.print();
     });
-    controls.append(backButton, printButton);
+    shareButton.className = "receipt-preview-share-button";
+    shareButton.type = "button";
+    shareButton.textContent = "Partager";
+    shareButton.disabled = true;
+    actions.className = "receipt-preview-actions";
+    actions.append(shareButton, printButton);
+    controls.append(backButton, actions);
     frame.title = "Attestation de remise de jeu de clés imprimable";
     frame.src = receiptUrl;
     frame.addEventListener("load", () => {
       renderMovementReceipt(frame.contentWindow, key, set, entry, () => dialog.close(), true);
       printButton.disabled = false;
+      prepareReceiptShare(frame.contentDocument).then((file) => {
+        if (!dialog.isConnected) return;
+        shareButton.disabled = false;
+        shareButton.addEventListener("click", () => shareReceiptFile(file));
+      }).catch(() => {
+        shareButton.disabled = false;
+        shareButton.addEventListener("click", () => alert("Le partage de cette attestation n'est pas disponible pour le moment."));
+      });
     }, { once: true });
     dialog.append(controls, frame);
     dialog.addEventListener("close", () => {
@@ -9064,6 +9080,43 @@ function openMovementReceipt(key, set, entry) {
     window.focus();
     receiptWindow.close();
   }), { once: true });
+}
+
+async function prepareReceiptShare(receipt) {
+  const page = receipt.querySelector(".receipt-page").cloneNode(true);
+  page.style.transform = "none";
+  const logo = page.querySelector(".receipt-logo");
+  if (logo) {
+    const response = await fetch(logo.src);
+    if (!response.ok) throw new Error("Logo indisponible");
+    const blob = new Blob([await response.blob()], { type: "image/webp" });
+    logo.src = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+  const stylesheet = await (await fetch(`receipt.css?v=${appBuildVersion}`)).text();
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Attestation de remise de jeu de clés</title><style>${stylesheet}</style></head><body>${page.outerHTML}</body></html>`;
+  return new File([html], "attestation-remise-jeu-de-cles.html", { type: "text/html" });
+}
+
+async function shareReceiptFile(file) {
+  if (navigator.share && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: "Attestation de remise de jeu de clés" });
+    } catch (error) {
+      if (error.name !== "AbortError") alert("Le partage de l'attestation a échoué.");
+    }
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, embedded = false) {

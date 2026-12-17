@@ -624,6 +624,20 @@ async function main() {
       hasStartedCloudInactivityTracking && !isCloudCheckRunning);
     assert.equal(await touchPage.evaluate(() => matchMedia("(pointer: coarse)").matches), true);
     await touchPage.evaluate(() => {
+      Object.defineProperty(navigator, "canShare", { configurable: true,
+        value: ({ files }) => files.length === 1 && files[0].type === "text/html" });
+      Object.defineProperty(navigator, "share", { configurable: true, value: async ({ files }) => {
+        const html = await files[0].text();
+        window.__sharedReceipt = {
+          name: files[0].name,
+          hasProperty: html.includes("Bien concerné") && html.includes("T2 #1"),
+          hasLogo: html.includes('src="data:image/'),
+          hasStyles: html.includes(".receipt-page"),
+          hasSignature: html.includes("Signature"),
+        };
+      } });
+    });
+    await touchPage.evaluate(() => {
       beginKeyWorkProtection();
       keys = [normalizeKey({ id: "T2-1", category: "T2", number: 1, property: "1 rue Test",
         sets: [{ ...makeKeySet("main"), status: "out", history: [
@@ -640,9 +654,22 @@ async function main() {
       getComputedStyle(visual).fontSize ===
       getComputedStyle(document.querySelector(".receipt-detail strong")).fontSize), true);
     const printBounds = await touchPage.locator(".receipt-preview-print-button").boundingBox();
+    await touchPage.locator(".receipt-preview-share-button:not(:disabled)").waitFor();
+    const shareBounds = await touchPage.locator(".receipt-preview-share-button").boundingBox();
     const closeBounds = await touchPage.locator(".receipt-preview-back-button").boundingBox();
-    assert.ok(printBounds.y >= 48 && printBounds.height >= 44);
-    assert.ok(closeBounds.y >= 48 && closeBounds.width >= 44 && closeBounds.height >= 44);
+    assert.ok(printBounds.y >= 42 && printBounds.height >= 44);
+    assert.ok(closeBounds.y >= 42 && closeBounds.width >= 44 && closeBounds.height >= 44);
+    assert.ok(shareBounds.y >= 42 && shareBounds.height >= 44 && shareBounds.x < printBounds.x);
+    await touchPage.locator(".receipt-preview-share-button").tap();
+    await touchPage.waitForFunction(() => Boolean(window.__sharedReceipt));
+    const sharedReceipt = await touchPage.evaluate(() => window.__sharedReceipt);
+    assert.deepEqual(sharedReceipt, {
+      name: "attestation-remise-jeu-de-cles.html",
+      hasProperty: true,
+      hasLogo: true,
+      hasStyles: true,
+      hasSignature: true,
+    });
     assert.equal(await touchPage.locator(".receipt-preview-back-button").evaluate((button) =>
       getComputedStyle(button).webkitTapHighlightColor), "rgba(0, 0, 0, 0)");
     assert.equal(await touchPage.locator(".receipt-preview-zoom-button").count(), 0);
