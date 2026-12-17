@@ -625,15 +625,13 @@ async function main() {
     assert.equal(await touchPage.evaluate(() => matchMedia("(pointer: coarse)").matches), true);
     await touchPage.evaluate(() => {
       Object.defineProperty(navigator, "canShare", { configurable: true,
-        value: ({ files }) => files.length === 1 && files[0].type === "text/html" });
+        value: ({ files }) => files.length === 1 && files[0].type === "application/pdf" });
       Object.defineProperty(navigator, "share", { configurable: true, value: async ({ files }) => {
-        const html = await files[0].text();
+        const header = await files[0].slice(0, 5).text();
         window.__sharedReceipt = {
           name: files[0].name,
-          hasProperty: html.includes("Bien concerné") && html.includes("T2 #1"),
-          hasLogo: html.includes('src="data:image/'),
-          hasStyles: html.includes(".receipt-page"),
-          hasSignature: html.includes("Signature"),
+          type: files[0].type,
+          header,
         };
       } });
     });
@@ -664,11 +662,9 @@ async function main() {
     await touchPage.waitForFunction(() => Boolean(window.__sharedReceipt));
     const sharedReceipt = await touchPage.evaluate(() => window.__sharedReceipt);
     assert.deepEqual(sharedReceipt, {
-      name: "attestation-remise-jeu-de-cles.html",
-      hasProperty: true,
-      hasLogo: true,
-      hasStyles: true,
-      hasSignature: true,
+      name: "attestation-remise-jeu-de-cles.pdf",
+      type: "application/pdf",
+      header: "%PDF-",
     });
     assert.equal(await touchPage.locator(".receipt-preview-back-button").evaluate((button) =>
       getComputedStyle(button).webkitTapHighlightColor), "rgba(0, 0, 0, 0)");

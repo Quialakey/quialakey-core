@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261217-2";
+const appBuildVersion = "20261217-3";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -6862,6 +6862,26 @@ function openHistoryKey(entryData) {
   }
 
   activateRegistry(registry);
+  const normalizeOwner = (value) => String(value || "").trim().toLocaleUpperCase("fr-FR");
+  const expectedOwner = normalizeOwner(entryData.owner);
+  const matchesHistory = (key) => key?.id === keyId &&
+    (!expectedOwner || normalizeOwner(key.owner) === expectedOwner) &&
+    (!entryData.movementId || key.sets?.some((set) => set.history?.some((movement) =>
+      movement.id === entryData.movementId)));
+  let archiveRecord = (entryData.archiveId
+    ? archives.find((record) => record.id === entryData.archiveId && matchesHistory(record.key))
+    : null) || archives.find((record) => matchesHistory(record.key));
+  let key = keys.find((savedKey) => matchesHistory(savedKey));
+  if (!archiveRecord && !key && expectedOwner && entryData.movementId) {
+    const sameOwner = (candidate) => candidate?.id === keyId && normalizeOwner(candidate.owner) === expectedOwner;
+    const archivedCandidates = archives.filter((record) => sameOwner(record.key));
+    if (archivedCandidates.length === 1) archiveRecord = archivedCandidates[0];
+    else if (!archivedCandidates.length) key = keys.find(sameOwner);
+  }
+  if (!archiveRecord && (!key || !isKeyFilled(key))) {
+    alert("Cette fiche n'est plus disponible sur le tableau ni dans les archives. La ligne d'historique reste consultable ici.");
+    return;
+  }
   globalHistoryPanel.hidden = true;
   contactsPanel.hidden = true;
   archivesPanel.hidden = true;
@@ -6871,19 +6891,10 @@ function openHistoryKey(entryData) {
   clearTimeout(contactsCloseTimer);
   clearTimeout(archivesCloseTimer);
 
-  if (entryData.archiveId) {
-    const archiveRecord = archives.find((record) => record.id === entryData.archiveId);
-    if (archiveRecord) {
-      openArchivedKeyRecord(archiveRecord);
-      selectedSetId = setId;
-      render();
-      return;
-    }
-  }
-
-  const key = keys.find((savedKey) => savedKey.id === keyId);
-  if (!key || !isKeyFilled(key)) {
-    alert("Cette fiche n'est plus disponible sur le tableau. Elle a peut-\u00eatre \u00e9t\u00e9 supprim\u00e9e ou remplac\u00e9e.");
+  if (archiveRecord) {
+    openArchivedKeyRecord(archiveRecord);
+    selectedSetId = setId;
+    render();
     return;
   }
 
@@ -7478,6 +7489,8 @@ function renderGlobalHistoryItems(targetList = globalHistoryList, registryFilter
     item.dataset.historyKeyId = historyKeyId;
     item.dataset.historySetId = entry.setId || "";
     item.dataset.historyArchiveId = entry.archiveId || "";
+    item.dataset.historyOwner = getHistoryTitleOwner(entry.title);
+    item.dataset.historyMovementId = entry.movementId || "";
     item.dataset.historyAction = actionClass;
     item.title = historyKeyId
       ? "Cliquer pour ouvrir la fiche. Ctrl + clic pour supprimer cette ligne d'historique"
@@ -9124,14 +9137,8 @@ function openMovementReceipt(key, set, entry) {
     frame.addEventListener("load", () => {
       renderMovementReceipt(frame.contentWindow, key, set, entry, () => dialog.close(), true);
       printButton.disabled = false;
-      prepareReceiptShare(frame.contentDocument).then((file) => {
-        if (!dialog.isConnected) return;
-        shareButton.disabled = false;
-        shareButton.addEventListener("click", () => shareReceiptFile(file));
-      }).catch(() => {
-        shareButton.disabled = false;
-        shareButton.addEventListener("click", () => alert("Le partage de cette attestation n'est pas disponible pour le moment."));
-      });
+      shareButton.disabled = false;
+      shareButton.addEventListener("click", () => void shareReceiptPdf(frame.contentWindow, shareButton));
     }, { once: true });
     dialog.append(controls, frame);
     dialog.addEventListener("close", () => {
@@ -9158,24 +9165,53 @@ function openMovementReceipt(key, set, entry) {
   }), { once: true });
 }
 
-async function prepareReceiptShare(receipt) {
-  const page = receipt.querySelector(".receipt-page").cloneNode(true);
-  page.style.transform = "none";
-  const logo = page.querySelector(".receipt-logo");
-  if (logo) {
-    const response = await fetch(logo.src);
-    if (!response.ok) throw new Error("Logo indisponible");
-    const blob = new Blob([await response.blob()], { type: "image/webp" });
-    logo.src = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
+async function prepareReceiptPdf(receiptWindow) {
+  if (!receiptWindow.html2pdf) {
+    await new Promise((resolve, reject) => {
+      const script = receiptWindow.document.createElement("script");
+      script.src = new URL("vendor/html2pdf-0.14.0.bundle.min.js", location.href).href;
+      script.onload = resolve;
+      script.onerror = reject;
+      receiptWindow.document.head.append(script);
     });
   }
-  const stylesheet = await (await fetch(`receipt.css?v=${appBuildVersion}`)).text();
-  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Attestation de remise de jeu de clés</title><style>${stylesheet}</style></head><body>${page.outerHTML}</body></html>`;
-  return new File([html], "attestation-remise-jeu-de-cles.html", { type: "text/html" });
+  const page = receiptWindow.document.querySelector(".receipt-page");
+  await Promise.all([...page.querySelectorAll("img")].map((image) => image.decode().catch(() => {})));
+  const previousStyle = page.getAttribute("style");
+  page.style.transform = "none";
+  page.style.margin = "0";
+  page.style.border = "0";
+  page.style.boxShadow = "none";
+  page.style.minHeight = "294mm";
+  try {
+    const blob = await receiptWindow.html2pdf().set({
+      margin: 0,
+      image: { type: "jpeg", quality: 0.95 },
+      html2canvas: { scale: 2, backgroundColor: "#ffffff", useCORS: true },
+      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+    }).from(page).outputPdf("blob");
+    return new File([blob], "attestation-remise-jeu-de-cles.pdf", { type: "application/pdf" });
+  } finally {
+    if (previousStyle === null) page.removeAttribute("style");
+    else page.setAttribute("style", previousStyle);
+  }
+}
+
+async function shareReceiptPdf(receiptWindow, button) {
+  button.disabled = true;
+  const label = button.textContent;
+  button.textContent = "Préparation...";
+  try {
+    const file = await prepareReceiptPdf(receiptWindow);
+    await shareReceiptFile(file);
+  } catch {
+    alert("Le PDF de cette attestation n'a pas pu être préparé.");
+  } finally {
+    if (button.isConnected) {
+      button.textContent = label;
+      button.disabled = false;
+    }
+  }
 }
 
 async function shareReceiptFile(file) {
@@ -9221,12 +9257,15 @@ function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, emb
     await Promise.all([...receipt.images].map((image) => image.decode().catch(() => {})));
     receiptWindow.print();
   });
+  const shareButton = element("button", "receipt-share-button", "Partager");
+  shareButton.type = "button";
+  shareButton.addEventListener("click", () => void shareReceiptPdf(receiptWindow, shareButton));
   const closeButton = element("button", "receipt-close-button", "×");
   closeButton.type = "button";
   closeButton.title = "Fermer l'attestation";
   closeButton.setAttribute("aria-label", closeButton.title);
   closeButton.addEventListener("click", closeReceipt);
-  toolbar.append(printButton, closeButton);
+  toolbar.append(shareButton, printButton, closeButton);
   const page = element("main", "receipt-page");
   const header = element("header", "receipt-header");
   const logo = element("img", "receipt-logo");
@@ -12254,6 +12293,8 @@ globalHistoryList.addEventListener("click", (event) => {
     keyId: item.dataset.historyKeyId,
     setId: item.dataset.historySetId,
     archiveId: item.dataset.historyArchiveId,
+    owner: item.dataset.historyOwner,
+    movementId: item.dataset.historyMovementId,
   });
 });
 contactSelect.addEventListener("change", () => {

@@ -1,6 +1,6 @@
 const workerUrl = new URL(self.location.href);
 const agencyCacheId = String(workerUrl.searchParams.get("agency") || "default-agency").replace(/[^a-z0-9-]/gi, "-");
-const appVersion = "20261217-2";
+const appVersion = "20261217-3";
 const runtimeCachePrefix = `quialakey-runtime-${agencyCacheId}-`;
 const runtimeCacheName = `${runtimeCachePrefix}${appVersion}`;
 const workerBaseUrl = new URL("./", self.location.href);
@@ -9,6 +9,7 @@ const coreAssetPaths = [
   "./",
   `receipt.html?v=${appVersion}`,
   "vendor/exceljs-4.4.0.min.js",
+  "vendor/html2pdf-0.14.0.bundle.min.js",
   `vendor/supabase-2.110.8.min.js?v=${appVersion}`,
   `app.js?v=${appVersion}`,
   `styles.css?v=${appVersion}`,
