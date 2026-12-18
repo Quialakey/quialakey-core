@@ -245,7 +245,7 @@ h1 {
 .receipt-evidence-frame h3 {
   display: inline-block;
   margin: 0 0 0.8mm;
-  padding-bottom: 1px;
+  padding-bottom: 0;
   border-bottom: 1px solid currentColor;
   font-size: 11px;
 }

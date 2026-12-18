@@ -78,27 +78,26 @@ async function main() {
       openMovementReceipt(key, key.sets[0], key.sets[0].history[0]);
     });
     const popup = await popupPromise;
-    await popup.locator(".receipt-page").waitFor();
+    await popup.locator("body > .receipt-page").waitFor();
     const underlineStyles = await popup.evaluate(() => [
       document.querySelector(".receipt-evidence-frame h3"),
     ].map((node) => ({ decoration: getComputedStyle(node).textDecorationLine,
       border: getComputedStyle(node).borderBottomWidth,
       gap: getComputedStyle(node).paddingBottom })));
     assert.deepEqual(underlineStyles, [
-      { decoration: "none", border: "1px", gap: "1px" },
+      { decoration: "none", border: "1px", gap: "0px" },
     ]);
     assert.equal(await popup.locator(".receipt-stamp-group").count(), 0);
-    assert.equal(await popup.locator(".receipt-share-button").textContent(), "Partager");
+    await popup.locator(".receipt-share-button:not(:disabled)").waitFor();
+    await popup.evaluate(() => {
+      Object.defineProperty(navigator, "canShare", { configurable: true, value: () => false });
+    });
     const pdfCheck = await popup.evaluate(async () => {
-      try { return { size: (await opener.prepareReceiptPdf(window,
-        { category: "T2", number: 1, property: "1 rue Test" })).size }; }
+      try { return { size: (await window.__receiptPdfPromise).size }; }
       catch (error) { return { error: String(error), stack: error.stack }; }
     });
     assert.ok(pdfCheck.size > 10000, JSON.stringify(pdfCheck));
-    await page.evaluate(() => Object.defineProperty(navigator, "canShare", {
-      configurable: true, value: () => false,
-    }));
-    const downloadPromise = page.waitForEvent("download");
+    const downloadPromise = popup.waitForEvent("download");
     await popup.locator(".receipt-share-button").click();
     const download = await downloadPromise;
     assert.equal(download.suggestedFilename(), "Attestation de remise de jeu de clés - T2 #1 - 1 Rue Test.pdf");
@@ -109,6 +108,16 @@ async function main() {
     const pdfInfo = execFileSync("pdfinfo", [await download.path()], { encoding: "utf8" });
     assert.match(pdfInfo, /Pages:\s+1\b/);
     assert.match(pdfInfo, /Page size:\s+595\.28 x 841\.89 pts \(A4\)/);
+    await popup.evaluate(() => {
+      Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+      Object.defineProperty(navigator, "share", { configurable: true, value: async ({ files }) => {
+        window.__desktopShare = { name: files[0].name, activated: navigator.userActivation.isActive };
+      } });
+    });
+    await popup.locator(".receipt-share-button:not(:disabled)").click();
+    assert.deepEqual(await popup.evaluate(() => window.__desktopShare), {
+      name: "Attestation de remise de jeu de clés - T2 #1 - 1 Rue Test.pdf", activated: true,
+    });
     await popup.close();
     const groupedPopupPromise = page.waitForEvent("popup");
     await page.evaluate(() => {
@@ -142,16 +151,18 @@ async function main() {
     });
     assert.deepEqual(await page.evaluate(() => window.__initialReceiptCounts), [2, 3, 4]);
     const groupedPopup = await groupedPopupPromise;
-    await groupedPopup.locator(".receipt-page").waitFor();
+    await groupedPopup.locator("body > .receipt-page").waitFor();
+    await groupedPopup.locator(".receipt-share-button:not(:disabled)").waitFor();
     assert.equal(await groupedPopup.locator(".receipt-in h2").textContent(), "Entrée des 4 jeux de clés");
     assert.equal(await groupedPopup.locator(".receipt-initial-photos img").count(), 4);
     assert.equal(await groupedPopup.locator(".receipt-initial-evidence h3").count(), 5);
     assert.match(await groupedPopup.locator(".receipt-property").textContent(), /4 jeux de clés/);
-    const groupedPdfSize = await groupedPopup.evaluate(async () =>
-      (await opener.prepareReceiptPdf(window,
-        { category: "T3", number: 13, property: "12 rue Test" })).size);
+    const groupedPdfSize = await groupedPopup.evaluate(async () => (await window.__receiptPdfPromise).size);
     assert.ok(groupedPdfSize > 10000);
-    const groupedDownloadPromise = page.waitForEvent("download");
+    await groupedPopup.evaluate(() => Object.defineProperty(navigator, "canShare", {
+      configurable: true, value: () => false,
+    }));
+    const groupedDownloadPromise = groupedPopup.waitForEvent("download");
     await groupedPopup.locator(".receipt-share-button").click();
     const groupedDownload = await groupedDownloadPromise;
     const groupedPdfInfo = execFileSync("pdfinfo", [await groupedDownload.path()], { encoding: "utf8" });

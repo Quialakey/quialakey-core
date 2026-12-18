@@ -229,7 +229,7 @@ async function checkCompromiseReservationArchive(scope, otherPerson = 'Marc FRAY
   const context = {
     Date, JSON, activeRegistry: 'transaction', selectedArchiveRecord: record,
     archives: [record], selectedId: 'archive-compromise-T2-4', selectedSetId: 'main',
-    tableSettings: { saleCelebrationEnabled: false },
+    tableSettings: { saleCelebrationEnabled: true },
     getSetForReservation: (key, id) => key?.sets.find((set) => set.reservations.some((item) => item.id === id)),
     isActiveReservation: (item) => Boolean(item.createdAt),
     promptArchiveScope: async () => scope, confirm: () => true,
@@ -264,6 +264,7 @@ async function checkCompromiseReservationArchive(scope, otherPerson = 'Marc FRAY
       ['reserved-main', 'reserved-double']);
   }
   assert.ok(events.includes('Acte authentique'));
+  assert.ok(!events.includes('celebration'));
   assert.ok(events.indexOf('save') < events.indexOf('sync'));
   if (scope === 'set') {
     assert.equal(context.archives.find((item) => item.reason === 'rented')?.key.sets.length, 1);
