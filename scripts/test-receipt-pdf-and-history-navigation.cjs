@@ -85,7 +85,7 @@ async function main() {
       border: getComputedStyle(node).borderBottomWidth,
       gap: getComputedStyle(node).paddingBottom })));
     assert.deepEqual(underlineStyles, [
-      { decoration: "none", border: "1px", gap: "2px" },
+      { decoration: "none", border: "1px", gap: "1px" },
     ]);
     assert.equal(await popup.locator(".receipt-stamp-group").count(), 0);
     assert.equal(await popup.locator(".receipt-share-button").textContent(), "Partager");
