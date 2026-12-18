@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261218-7";
+const appBuildVersion = "20261218-8";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -9246,14 +9246,14 @@ async function prepareReceiptPdf(receiptWindow, key) {
   }
 }
 
-async function shareReceiptPdf(receiptWindow, key, button, shareWindow = receiptWindow) {
+async function shareReceiptPdf(receiptWindow, key, button, shareWindow = receiptWindow, saveAs = false) {
   button.disabled = true;
   const label = button.textContent;
   if (!receiptWindow.__preparedReceiptPdf) button.textContent = "Préparation...";
   try {
     const file = receiptWindow.__preparedReceiptPdf || await prepareReceiptPdf(receiptWindow, key);
     receiptWindow.__preparedReceiptPdf = file;
-    await shareReceiptFile(file, shareWindow);
+    await shareReceiptFile(file, shareWindow, saveAs);
   } catch {
     alert("Le PDF de cette attestation n'a pas pu être préparé.");
   } finally {
@@ -9264,9 +9264,23 @@ async function shareReceiptPdf(receiptWindow, key, button, shareWindow = receipt
   }
 }
 
-async function shareReceiptFile(file, shareWindow = window) {
+async function shareReceiptFile(file, shareWindow = window, saveAs = false) {
+  if (saveAs && shareWindow.showSaveFilePicker) {
+    try {
+      const handle = await shareWindow.showSaveFilePicker({
+        suggestedName: file.name,
+        types: [{ description: "Document PDF", accept: { "application/pdf": [".pdf"] } }],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(file);
+      await writable.close();
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
   let nativeShareFailed = false;
-  if (shareWindow.navigator.share && shareWindow.navigator.canShare?.({ files: [file] })) {
+  if (!saveAs && shareWindow.navigator.share && shareWindow.navigator.canShare?.({ files: [file] })) {
     try {
       await shareWindow.navigator.share({ files: [file], title: "Attestation de remise de jeu de clés" });
       return;
@@ -9318,7 +9332,7 @@ function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, emb
   shareButton.type = "button";
   shareButton.disabled = true;
   shareButton.textContent = "Préparation...";
-  shareButton.addEventListener("click", () => void shareReceiptPdf(receiptWindow, key, shareButton));
+  shareButton.addEventListener("click", () => void shareReceiptPdf(receiptWindow, key, shareButton, receiptWindow, true));
   const closeButton = element("button", "receipt-close-button", "×");
   closeButton.type = "button";
   closeButton.title = "Fermer l'attestation";
@@ -9430,8 +9444,7 @@ function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, emb
   receiptWindow.__receiptPdfPromise = prepareReceiptPdf(receiptWindow, key).then((file) => {
     receiptWindow.__preparedReceiptPdf = file;
     if (!embedded && shareButton.isConnected) {
-      shareButton.textContent = receiptWindow.navigator.share &&
-        receiptWindow.navigator.canShare?.({ files: [file] }) ? "Partager" : "Télécharger";
+      shareButton.textContent = "Partager";
       shareButton.disabled = false;
     }
     return file;
