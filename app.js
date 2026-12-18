@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261218-1";
+const appBuildVersion = "20261218-2";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -4168,6 +4168,7 @@ async function undoPreviousStep() {
       entry: {
         id: createHistoryId(), type: "cancel-reservation", person: reservation.person || "",
         company: reservation.company || "", phone: reservation.phone || "",
+        reservationDate: reservation.reservationDate || "",
         note: `Annulation r\u00e9servation du ${reservation.reservationDate || ""}`.trim(),
         reservationId: reservation.id, undoOfMovementId: reservedEntry.id, date: getMovementDateText(),
       },
@@ -6725,13 +6726,15 @@ function getRegistryHistoryEntries(registry) {
     key.sets.forEach((set) => {
       getVisibleHistoryMovements(set.history).forEach((movement) => {
         const isReservationMovement = movement.type === "reserved";
-        const movementDetails = isReservationMovement
+        const isCancellationMovement = movement.type === "cancel-reservation";
+        const movementDetails = isReservationMovement || isCancellationMovement
           ? [
               movement.person ? `Intervenant : ${movement.person}` : "",
               movement.phone ? `T\u00e9l\u00e9phone : ${movement.phone}` : "",
               movement.company ? `Soci\u00e9t\u00e9 : ${movement.company}` : "",
-              movement.reservationDate ? `Pour le ${formatReservationHistoryDate(movement.reservationDate)}` : "",
-              movement.note || "",
+              movement.reservationDate ? `Pour le ${formatReservationHistoryDate(movement.reservationDate)}` :
+                isCancellationMovement ? movement.note || "" : "",
+              isCancellationMovement ? "" : movement.note || "",
             ]
           : [movement.note || ""];
         entries.push({
@@ -7497,27 +7500,40 @@ function renderGlobalHistoryItems(targetList = globalHistoryList, registryFilter
       ? "Cliquer pour ouvrir la fiche. Ctrl + clic pour supprimer cette ligne d'historique"
       : "Ctrl + clic pour supprimer cette ligne d'historique";
     const detailParts = String(entry.details || "").split("|").map((part) => part.trim()).filter(Boolean);
+    const isCancellation = /^Annulation(?:\s+r[ée]servation)?$/i.test(String(entry.action || ""));
+    const matchingReservation = isCancellation && entry.keyId
+      ? registryEntries.filter((candidate) => candidate.registry === entry.registry &&
+          candidate.keyId === entry.keyId && candidate.setId === entry.setId &&
+          candidate.action === "Réservé" && candidate.timestamp <= entry.timestamp &&
+          (!entry.details || candidate.actor === entry.details.trim() ||
+            candidate.actor === entry.actor || candidate.actor === detailParts[0]))
+          .sort((first, second) => second.timestamp - first.timestamp)[0]
+      : null;
+    const matchingReservationParts = String(matchingReservation?.details || "")
+      .split("|").map((part) => part.trim()).filter(Boolean);
     const reservationDateSource =
       actionClass === "reserved"
         ? detailParts.find((part) => /^Pour le\s+/i.test(part)) ||
-          detailParts.find((part) => /^Annulation\s+(?:de\s+)?r[ée]servation\s+du\s+/i.test(part))
+          detailParts.find((part) => /^Annulation\s+(?:de\s+)?r[ée]servation\s+du\s+/i.test(part)) ||
+          matchingReservationParts.find((part) => /^Pour le\s+/i.test(part))
         : "";
     const isReservationCancellation = /^Annulation\s+/i.test(reservationDateSource || "");
     const reservationDateDetail = isReservationCancellation
-      ? reservationDateSource
-          .replace(/^Annulation\s+(?:de\s+)?/i, "")
-          .replace(/^r/, "R")
-          .replace(/(\d{1,2}\/\d{1,2}\/\d{2,4})\s+(\d{1,2}:\d{2})\b/, "$1 \u00e0 $2")
+      ? `Pour le ${formatReservationHistoryDate(reservationDateSource
+          .replace(/^Annulation\s+(?:de\s+)?r[ée]servation\s+du\s+/i, ""))}`
       : reservationDateSource;
     const reservationPersonDetail =
       actionClass === "reserved"
-        ? detailParts.find((part) => /^Intervenant\s*:/i.test(part))
+        ? detailParts.find((part) => /^Intervenant\s*:/i.test(part)) ||
+          matchingReservationParts.find((part) => /^Intervenant\s*:/i.test(part))
         : "";
     const reservationPhoneDetail =
       actionClass === "reserved"
-        ? detailParts.find((part) => /^T\u00e9l\u00e9phone\s*:/i.test(part))
+        ? detailParts.find((part) => /^T\u00e9l\u00e9phone\s*:/i.test(part)) ||
+          matchingReservationParts.find((part) => /^T\u00e9l\u00e9phone\s*:/i.test(part))
         : "";
-    const reservationPerson = reservationPersonDetail?.replace(/^Intervenant\s*:\s*/i, "").trim() || entry.actor || "";
+    const reservationPerson = reservationPersonDetail?.replace(/^Intervenant\s*:\s*/i, "").trim() ||
+      (isCancellation && entry.actor === "Action enregistrée" ? detailParts[0] : entry.actor) || "";
     const reservationPhone =
       reservationPhoneDetail?.replace(/^T\u00e9l\u00e9phone\s*:\s*/i, "").trim() || entry.actorPhone || "";
     let visibleDetails = reservationDateSource
@@ -7527,6 +7543,7 @@ function renderGlobalHistoryItems(targetList = globalHistoryList, registryFilter
           .filter((part) => part !== reservationPhoneDetail)
           .join(" | ")
       : entry.details;
+    if (isCancellation) visibleDetails = "";
     const normalizedEntryAction = String(entry.action || "")
       .toLocaleLowerCase("fr-FR")
       .normalize("NFD")
@@ -11369,6 +11386,7 @@ async function cancelReservation(reservationId) {
     person: reservation.person || "R\u00e9servation annul\u00e9e",
     company: reservation.company || "",
     phone: formatPhoneNumber(reservation.phone || ""),
+    reservationDate: reservation.reservationDate || "",
     note: `Annulation r\u00e9servation du ${reservation.reservationDate || ""}`.trim(),
     signature: "",
     date: getMovementDateText(),
@@ -11379,7 +11397,9 @@ async function cancelReservation(reservationId) {
     reservations: (selectedSet.reservations || []).filter((item) => item.id !== reservationId),
     history: [entry, ...selectedSet.history],
   });
-  logActivity("Annulation r\u00e9servation", `${keyLabel(key)}${key.owner ? ` - ${formatOwner(key.owner)}` : ""} - ${selectedSet.label}`, entry.person, {
+  logActivity("Annulation r\u00e9servation", `${keyLabel(key)}${key.owner ? ` - ${formatOwner(key.owner)}` : ""} - ${selectedSet.label}`,
+    [`Intervenant : ${entry.person}`, entry.phone ? `T\u00e9l\u00e9phone : ${entry.phone}` : "",
+      entry.reservationDate ? `Pour le ${formatReservationHistoryDate(entry.reservationDate)}` : ""].filter(Boolean).join(" | "), {
     keyId: key.id, setId: selectedSet.id, movementId: entry.id,
   });
   const actionArchivesChanged = Boolean(selectedArchiveRecord);

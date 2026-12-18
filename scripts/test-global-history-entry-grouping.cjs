@@ -191,6 +191,46 @@ async function main() {
     assert.equal(cancellationRows.length, 1);
     assert.match(cancellationRows[0].title, /^Annulation - /);
     assert.equal(cancellationRows[0].ids.length, 2);
+    const formattedCancellation = await page.evaluate(() => {
+      const key = { id: "T4+-8", category: "T4+", number: 8, owner: "HAVARD", property: "Rue Test",
+        sets: [{ ...makeKeySet("main"), history: [
+          { id: "cancel-movement", type: "cancel-reservation", person: "Gaëtan FOURMENT",
+            phone: "07 60 66 58 43", date: "18/12/2026 08:08",
+            note: "Annulation réservation du 18/12/2026 08:07" },
+          { id: "reserved-movement", type: "reserved", person: "Gaëtan FOURMENT",
+            phone: "07 60 66 58 43", date: "18/12/2026 08:07",
+            reservationDate: "18/12/2026 08:07" },
+        ] }] };
+      setRuntimeStorageValue(registryConfig.transaction.keysStorageKey, JSON.stringify([key]));
+      setRuntimeStorageValue(appActivityLogStorageKey, JSON.stringify([{
+        id: "old-cancel", date: "2026-12-18T07:08:00.000Z", action: "Annulation réservation",
+        title: "T4+ #8 - HAVARD - Jeu 1", details: "Gaëtan FOURMENT", registry: "transaction",
+        keyId: "T4+-8", setId: "main", movementId: "cancel-movement",
+      }]));
+      renderGlobalHistoryItems(globalHistoryList, "transaction");
+      return [...globalHistoryList.querySelectorAll('li[data-history-key-id="T4+-8"]')]
+        .map((item) => ({ title: item.querySelector("strong")?.textContent,
+          dateLine: item.querySelector(".reservation-date-line")?.textContent,
+          meta: item.querySelector("small")?.textContent,
+          details: item.querySelector("span")?.textContent }));
+    });
+    const cancellation = formattedCancellation.find((row) => row.title.includes("Annulation"));
+    assert.equal(cancellation?.title, "T4+ #8 - Annulation - Transaction - HAVARD - Jeu 1");
+    assert.equal(cancellation.dateLine, "Pour le 18/12/2026 à 08:07");
+    assert.equal(cancellation.meta, "18/12/2026 08:08 - Gaëtan FOURMENT - 07 60 66 58 43");
+    assert.equal(cancellation.details, undefined);
+    const olderCancellation = await page.evaluate(() => {
+      const saved = loadKeysForRegistry("transaction");
+      saved[0].sets[0].history = saved[0].sets[0].history.filter((entry) => entry.type !== "cancel-reservation");
+      setRuntimeStorageValue(registryConfig.transaction.keysStorageKey, JSON.stringify(saved));
+      renderGlobalHistoryItems(globalHistoryList, "transaction");
+      const item = [...globalHistoryList.querySelectorAll('li[data-history-key-id="T4+-8"]')]
+        .find((row) => row.querySelector("strong")?.textContent.includes("Annulation"));
+      return { dateLine: item?.querySelector(".reservation-date-line")?.textContent,
+        meta: item?.querySelector("small")?.textContent };
+    });
+    assert.equal(olderCancellation.dateLine, "Pour le 18/12/2026 à 08:07");
+    assert.equal(olderCancellation.meta, "18/12/2026 08:08 - Gaëtan FOURMENT - 07 60 66 58 43");
     console.log("Initial entries and repeated reservation cancellations group correctly.");
   } finally {
     await browser?.close();
