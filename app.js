@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261218-8";
+const appBuildVersion = "20261218-9";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -8662,11 +8662,11 @@ function renderArchiveList(list, reason, emptyText, options = {}) {
     if (options.showCompromiseDetails && !isPhoneOrTabletDevice()) {
       item.dataset.quickTip = "Appuyer sur Ctrl + clic pour modifier la date du compromis";
     } else if (!options.showCompromiseDetails) {
-      item.title = "Cliquer pour consulter la fiche et son historique";
+      item.title = "Cliquer pour consulter la fiche. Ctrl + clic pour supprimer cette archive";
     }
     item.addEventListener("click", (event) => {
       event.preventDefault();
-      if (event.ctrlKey && event.altKey) {
+      if (event.ctrlKey && (!options.showCompromiseDetails || event.altKey)) {
         const confirmed = confirm(`Supprimer d\u00e9finitivement l'archive ${keyLabel(key)} ?`);
         if (!confirmed) return;
 
