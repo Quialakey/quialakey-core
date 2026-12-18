@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261217-5";
+const appBuildVersion = "20261218-1";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -4981,6 +4981,7 @@ function getMovementActionLabel(entry, history = []) {
   if (entry?.type === "cancel-reservation") return "Annulation";
   if (entry?.type === "removed") return "Archiv\u00e9";
   if (entry?.type === "sold") return "Vendu";
+  if (entry?.type === "authenticated") return "Acte authentique";
   if (entry?.type === "rented") return entry.actionLabel || getRegistryConfig().archiveActionLabel;
   if (entry?.type === "in") return isReturnMovement(entry, history) ? "Rentr\u00e9" : "Entr\u00e9";
   return "Entr\u00e9";
@@ -10178,7 +10179,7 @@ function renderPanel() {
         ? "out"
         : entry.type === "removed"
           ? "removed"
-          : entry.type === "rented" || entry.type === "sold"
+          : entry.type === "rented" || entry.type === "sold" || entry.type === "authenticated"
             ? "signed"
             : entry.type === "reserved" || entry.type === "cancel-reservation"
               ? "reserved"
@@ -10345,7 +10346,7 @@ function renderPanel() {
       });
       if (shouldShowHistoryEntry) historyList.append(historySummary);
     } else if (shouldShowHistoryEntry) {
-      if (entry.type !== "reserved") {
+      if (entry.type !== "reserved" && entry.type !== "authenticated") {
         item.classList.add("has-history-print");
         item.append(createHistoryPrintButton(key, selectedSet, entry));
       }
@@ -11092,7 +11093,7 @@ function promptMovementSignature(actionLabel, photoSets = []) {
     let movementPhoto = "";
     const movementPhotos = {};
     const photoImportCleanups = [];
-    const canPhotographMovement = ["Sorti", "Entr\u00e9", "Rentr\u00e9"].includes(actionLabel);
+    const canPhotographMovement = ["Sorti", "Entr\u00e9", "Rentr\u00e9", "Acte authentique"].includes(actionLabel);
 
     dialog.className = "movement-signature-dialog";
     dialog.addEventListener("pointerdown", (event) => event.stopPropagation());
@@ -11456,9 +11457,91 @@ async function confirmArchiveBeforeClearing(record, registry, sourceSnapshot) {
   }
 }
 
+async function archiveCompromiseReservation(reservationId) {
+  const record = selectedArchiveRecord;
+  const key = record?.key;
+  const selectedSet = getSetForReservation(key, reservationId);
+  const reservation = selectedSet?.reservations?.find((item) => item.id === reservationId);
+  if (activeRegistry !== "transaction" || record?.reason !== "rented" || !reservation ||
+    !isActiveReservation(reservation) ||
+    reservation.returnsToAgency !== false) return;
+  if (key.sets.some((set) => set.needsCheckIn)) return;
+  selectedSetId = selectedSet.id;
+
+  const archiveScope = key.sets.length > 1 ? await promptArchiveScope(selectedSet.label) : "key";
+  if (!archiveScope) return;
+  const targetSets = archiveScope === "set" ? [selectedSet] : key.sets;
+  if (targetSets.some((set) => !(set.reservations || []).some((item) =>
+    isActiveReservation(item) && item.person === reservation.person &&
+    item.company === reservation.company &&
+    formatPhoneNumber(item.phone || "") === formatPhoneNumber(reservation.phone || "") &&
+    item.returnsToAgency === false))) {
+    alert("Tous les jeux de la fiche ne sont pas réservés par cet intervenant. Archive seulement le jeu concerné.");
+    return;
+  }
+  if (targetSets.some((set) => (set.reservations || []).some((item) =>
+    isActiveReservation(item) && item.id !== reservationId &&
+    (item.person !== reservation.person || item.company !== reservation.company ||
+      formatPhoneNumber(item.phone || "") !== formatPhoneNumber(reservation.phone || "") ||
+      item.returnsToAgency !== false)))) {
+    alert("D'autres réservations concernent ces jeux. Archive seulement le jeu remis à cet intervenant.");
+    return;
+  }
+  if (!confirm(archiveScope === "set"
+    ? `Passer seulement ${selectedSet.label} de ${keyLabel(key)} en acte authentique ? Les autres jeux resteront en compromis.`
+    : `Passer ${keyLabel(key)} et tous ses jeux en acte authentique ?`)) return;
+  const evidence = normalizeMovementSignatureResult(await promptMovementSignature("Acte authentique", targetSets));
+  if (!evidence || selectedArchiveRecord?.id !== record.id || activeRegistry !== "transaction") return;
+  const currentRecord = archives.find((item) => item.id === record.id);
+  if (!currentRecord || JSON.stringify(currentRecord.key) !== JSON.stringify(key)) return;
+
+  const archivedAt = new Date().toISOString();
+  const movedSets = targetSets.map((set) => {
+    const setReservation = (set.reservations || []).find((item) => item.id === reservationId) ||
+      (set.reservations || []).find((item) => isActiveReservation(item) &&
+        item.person === reservation.person && item.company === reservation.company &&
+        formatPhoneNumber(item.phone || "") === formatPhoneNumber(reservation.phone || "") &&
+        item.returnsToAgency === false) || reservation;
+    const entry = {
+      id: createHistoryId(), type: "authenticated", actionLabel: "Acte authentique",
+      person: setReservation.person || "", company: setReservation.company || "",
+      phone: formatPhoneNumber(setReservation.phone || ""),
+      note: formatSentenceStart(getInlineReservationComment(setReservation.id)).trim(),
+      signature: evidence.signature,
+      movementPhoto: evidence.movementPhotos?.[set.id] || evidence.movementPhoto || set.photo || "",
+      date: getMovementDateText(), reservationId: setReservation.id,
+    };
+    return { ...set, status: "available", holder: "", holderCompany: "", holderPhone: "",
+      holderReservationId: "", reservations: [], history: [entry, ...set.history] };
+  });
+  const remainingSets = key.sets.filter((set) => !targetSets.some((moved) => moved.id === set.id));
+  const authenticatedRecord = {
+    ...record,
+    id: remainingSets.length ? `${record.id}-authenticated-${Date.now()}` : record.id,
+    scope: remainingSets.length ? "set" : record.scope,
+    reason: "authenticated", archivedAt, _quialakeyArchiveRevisionAt: archivedAt,
+    key: { ...key, sets: movedSets },
+  };
+  rememberUndoStep();
+  archives = archives.flatMap((item) => item.id !== record.id ? [item] : remainingSets.length
+    ? [{ ...item, _quialakeyArchiveRevisionAt: archivedAt,
+        key: { ...key, sets: renumberKeySets(remainingSets) } }, authenticatedRecord]
+    : [authenticatedRecord]);
+  selectedArchiveRecord = remainingSets.length ? archives.find((item) => item.id === record.id) : null;
+  selectedSetId = selectedArchiveRecord?.key.sets[0]?.id || "main";
+  if (!selectedArchiveRecord) selectedId = null;
+  saveArchives();
+  logActivity("Acte authentique", keyLabel(key),
+    [key.owner, key.property, reservation.person || reservation.company, reservation.phone].filter(Boolean).join(" - "));
+  markKeyControlActionForSync(key.id, { keysChanged: false, archivesChanged: true });
+  render();
+  await syncCloudAfterAction();
+  if (!remainingSets.length && tableSettings.saleCelebrationEnabled !== false) showSaleCelebration();
+}
+
 async function archiveReservationKey(reservationId) {
   if (isPendingAddedKeySetDraft()) return;
-  if (selectedArchiveRecord) return;
+  if (selectedArchiveRecord) return archiveCompromiseReservation(reservationId);
   const key = getSelectedKey();
   const selectedSet = getSetForReservation(key, reservationId) || getSelectedSet(key);
   if (!key || !selectedSet || key.archived) return;

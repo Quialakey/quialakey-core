@@ -215,9 +215,71 @@ function checkConcurrentArchiveSync() {
   assert.deepEqual(Array.from(context.loadArchives(), (item) => item.id), ['second']);
 }
 
+async function checkCompromiseReservationArchive(scope, otherPerson = 'Marc FRAYSSE') {
+  const reservation = { id: 'reserved-main', person: 'Marc FRAYSSE', phone: '0613114483',
+    returnsToAgency: false, createdAt: '18/12/2026 10:00' };
+  const record = { id: 'compromise-T2-4', reason: 'rented', scope: 'key',
+    archivedAt: '2026-12-17T15:00:00Z', compromiseSignedAt: '2026-12-17',
+    key: { id: 'T2-4', owner: 'ASTIER', property: 'Adresse test', sets: [
+      { id: 'main', label: 'Jeu 1', status: 'available', reservations: [reservation], history: [] },
+      { id: 'double', label: 'Jeu 2', status: 'available', reservations: [{ ...reservation,
+        id: 'reserved-double', person: otherPerson }], history: [] },
+    ] } };
+  const events = [];
+  const context = {
+    Date, JSON, activeRegistry: 'transaction', selectedArchiveRecord: record,
+    archives: [record], selectedId: 'archive-compromise-T2-4', selectedSetId: 'main',
+    tableSettings: { saleCelebrationEnabled: false },
+    getSetForReservation: (key, id) => key?.sets.find((set) => set.reservations.some((item) => item.id === id)),
+    isActiveReservation: (item) => Boolean(item.createdAt),
+    promptArchiveScope: async () => scope, confirm: () => true,
+    promptMovementSignature: async () => ({ signature: 'signed', movementPhotos: { main: 'photo-main', double: 'photo-double' } }),
+    normalizeMovementSignatureResult: (value) => value, formatPhoneNumber: (value) => value,
+    formatSentenceStart: (value) => value, getInlineReservationComment: () => '',
+    getMovementDateText: () => '18/12/2026 10:30', createHistoryId: () => `history-${Math.random()}`,
+    keyLabel: () => 'T2 #4', renumberKeySets: (sets) => sets.map((set, index) =>
+      ({ ...set, id: index ? 'double' : 'main', label: `Jeu ${index + 1}` })),
+    rememberUndoStep: () => events.push('undo'), saveArchives: () => events.push('save'),
+    logActivity: (action) => events.push(action), markKeyControlActionForSync: () => events.push('sync-mark'),
+    render: () => events.push('render'), syncCloudAfterAction: async () => events.push('sync'),
+    showSaleCelebration: () => events.push('celebration'), alert: () => events.push('alert'),
+  };
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('async function archiveCompromiseReservation('),
+    source.indexOf('async function archiveReservationKey(')), context);
+  await context.archiveCompromiseReservation('reserved-main');
+  if (scope === 'key' && otherPerson !== reservation.person) {
+    assert.deepEqual(events, ['alert']);
+    assert.equal(context.archives.length, 1);
+    return;
+  }
+  const authenticated = context.archives.find((item) => item.reason === 'authenticated');
+  assert.ok(authenticated);
+  assert.equal(authenticated.key.sets.length, scope === 'set' ? 1 : 2);
+  assert.ok(authenticated.key.sets.every((set) => set.history[0].type === 'authenticated' &&
+    set.history[0].signature === 'signed' && set.history[0].movementPhoto === `photo-${set.id}` &&
+    set.reservations.length === 0));
+  if (scope === 'key') {
+    assert.deepEqual(Array.from(authenticated.key.sets, (set) => set.history[0].reservationId),
+      ['reserved-main', 'reserved-double']);
+  }
+  assert.ok(events.includes('Acte authentique'));
+  assert.ok(events.indexOf('save') < events.indexOf('sync'));
+  if (scope === 'set') {
+    assert.equal(context.archives.find((item) => item.reason === 'rented')?.key.sets.length, 1);
+    assert.equal(context.selectedArchiveRecord.reason, 'rented');
+  } else {
+    assert.equal(context.archives.length, 1);
+    assert.equal(context.selectedArchiveRecord, null);
+  }
+}
+
 (async () => {
   checkConcurrentArchiveSync();
   checkSetRestore();
+  await checkCompromiseReservationArchive('set');
+  await checkCompromiseReservationArchive('key');
+  await checkCompromiseReservationArchive('key', 'Autre intervenant');
   let count = 0;
   for (const registry of ['location', 'transaction']) {
     for (const action of registry === 'transaction' ? ['reservation', 'removed', 'rented', 'sold'] : ['reservation', 'removed', 'rented']) {
