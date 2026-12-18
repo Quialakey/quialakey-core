@@ -101,6 +101,54 @@ async function main() {
     assert.match(pdfInfo, /Pages:\s+1\b/);
     assert.match(pdfInfo, /Page size:\s+595\.28 x 841\.89 pts \(A4\)/);
     await popup.close();
+    const groupedPopupPromise = page.waitForEvent("popup");
+    await page.evaluate(() => {
+      const photo = (index) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 120;
+        canvas.height = 180;
+        const context = canvas.getContext("2d");
+        context.fillStyle = ["#c74747", "#e4ad43", "#487fbc", "#54a475"][index];
+        context.fillRect(0, 0, 120, 180);
+        context.fillStyle = "#ffffff";
+        context.font = "bold 36px Arial";
+        context.fillText(`Jeu ${index + 1}`, 8, 92);
+        return canvas.toDataURL("image/png");
+      };
+      const sets = ["main", "double", "triple", "quad"].map((id, index) => ({
+        ...makeKeySet(id), history: [{ id: `history-${1797588000000 + index}-entry`,
+          type: "in", returnReason: "created", person: "Agence Test", phone: "05 00 00 00 00",
+          date: "18/12/2026 10:00", signature: "", movementPhoto: photo(index) }],
+      }));
+      sets.push({ ...makeKeySet("fifth"), history: [{ id: "history-1797674400000-entry",
+        type: "in", returnReason: "created", person: "Agence Test", phone: "05 00 00 00 00",
+        date: "19/12/2026 10:00", signature: "", movementPhoto: photo(0) }] });
+      const key = normalizeKey({ id: "T3-13", category: "T3", number: 13, owner: "TEST",
+        property: "12 rue Test", sets });
+      window.__initialReceiptCounts = [2, 3, 4].map((count) => {
+        const subset = { ...key, sets: key.sets.slice(0, count) };
+        return getReceiptInitialEntries(subset, subset.sets[count - 1], subset.sets[count - 1].history[0]).length;
+      });
+      openMovementReceipt(key, key.sets[2], key.sets[2].history[0]);
+    });
+    assert.deepEqual(await page.evaluate(() => window.__initialReceiptCounts), [2, 3, 4]);
+    const groupedPopup = await groupedPopupPromise;
+    await groupedPopup.locator(".receipt-page").waitFor();
+    assert.equal(await groupedPopup.locator(".receipt-in h2").textContent(), "Entrée des 4 jeux de clés");
+    assert.equal(await groupedPopup.locator(".receipt-initial-photos img").count(), 4);
+    assert.equal(await groupedPopup.locator(".receipt-initial-evidence h3").count(), 5);
+    assert.match(await groupedPopup.locator(".receipt-property").textContent(), /4 jeux de clés/);
+    const groupedPdfSize = await groupedPopup.evaluate(async () =>
+      (await opener.prepareReceiptPdf(window,
+        { category: "T3", number: 13, property: "12 rue Test" })).size);
+    assert.ok(groupedPdfSize > 10000);
+    const groupedDownloadPromise = page.waitForEvent("download");
+    await groupedPopup.locator(".receipt-share-button").click();
+    const groupedDownload = await groupedDownloadPromise;
+    const groupedPdfInfo = execFileSync("pdfinfo", [await groupedDownload.path()], { encoding: "utf8" });
+    assert.match(groupedPdfInfo, /Pages:\s+1\b/);
+    assert.match(groupedPdfInfo, /Page size:\s+595\.28 x 841\.89 pts \(A4\)/);
+    await groupedPopup.close();
     await page.evaluate(() => {
       const originalMatchMedia = window.matchMedia.bind(window);
       window.matchMedia = (query) => query === "(pointer: coarse)"

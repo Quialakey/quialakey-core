@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261218-2";
+const appBuildVersion = "20261218-3";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -9105,6 +9105,20 @@ function getReceiptMovements(history, entry) {
   return [entry];
 }
 
+function getReceiptInitialEntries(key, selectedSet, entry) {
+  if (entry.type !== "in" || entry.returnReason !== "created") return [];
+  const entryTime = Number(String(entry.id || "").match(/^history-(\d+)-/)?.[1]) || 0;
+  const candidates = (key.sets || []).flatMap((set) => (set.history || [])
+    .filter((movement) => movement.type === "in" && movement.returnReason === "created" &&
+      movement.date === entry.date && movement.person === entry.person &&
+      movement.phone === entry.phone && movement.signature === entry.signature &&
+      (movement.creationBatchId && movement.creationBatchId === entry.creationBatchId ||
+        entryTime && Math.abs((Number(String(movement.id || "").match(/^history-(\d+)-/)?.[1]) || 0) - entryTime) <= 2000))
+    .map((movement) => ({ set, movement })));
+  return candidates.some(({ set, movement }) => set.id === selectedSet.id && movement.id === entry.id) &&
+    new Set(candidates.map(({ set }) => set.id)).size === candidates.length ? candidates : [];
+}
+
 function getReceiptCheckoutCount(key, movement) {
   if (movement.type !== "out") return 1;
   if (movement.movementSetCount > 1) return movement.movementSetCount;
@@ -9302,12 +9316,15 @@ function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, emb
   const masthead = element("div", "receipt-masthead");
   const agencyBlock = element("div", "receipt-agency-block");
   const movements = getReceiptMovements(set.history || [], entry);
+  const initialEntries = getReceiptInitialEntries(key, set, entry);
+  const groupedInitialEntry = initialEntries.length > 1;
   const hasReturn = movements.length === 2;
   if (hasReturn) page.classList.add("has-return");
   const property = element("section", "receipt-section receipt-property");
   property.append(element("h2", "", "Bien concerné"));
   const propertyDetails = element("div", "receipt-details");
-  addDetail(propertyDetails, "Fiche et jeu", `${keyLabel(key)} · ${set.label}`);
+  addDetail(propertyDetails, groupedInitialEntry ? "Fiche et jeux" : "Fiche et jeu",
+    groupedInitialEntry ? `${keyLabel(key)} · ${initialEntries.length} jeux de clés` : `${keyLabel(key)} · ${set.label}`);
   addOptionalDetail(propertyDetails, "Adresse", key.property);
   addOptionalDetail(propertyDetails, "Code postal", key.postalCode);
   addOptionalDetail(propertyDetails, "Ville", key.city);
@@ -9321,7 +9338,9 @@ function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, emb
   movements.forEach((movement) => {
     const action = getMovementActionLabel(movement, set.history || []);
     const section = element("section", `receipt-section receipt-movement receipt-${movement.type}`);
-    section.append(element("h2", "", movement.type === "out"
+    section.append(element("h2", "", groupedInitialEntry && movement.id === entry.id
+      ? `Entrée des ${initialEntries.length} jeux de clés`
+      : movement.type === "out"
       ? getReceiptCheckoutCount(key, movement) > 1 ? "Sortie des jeux de clés" : "Sortie du jeu de clés"
       : movement.type === "in" && isReturnMovement(movement, set.history || []) ? "Retour du jeu de clés" : action));
     const details = element("div", "receipt-details");
@@ -9339,8 +9358,8 @@ function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, emb
     addOptionalDetail(details, "Réservation prévue", formatReservationHistoryDate(movement.reservationDate));
     addOptionalDetail(details, "Commentaire", movement.note?.replace(/^Commentaire\s*:\s*/i, ""));
     section.append(details);
-    const evidence = element("div", "receipt-evidence");
-    [["Photo", movement.movementPhoto], ["Signature", movement.signature]].forEach(([label, source]) => {
+    const evidence = element("div", groupedInitialEntry ? "receipt-evidence receipt-initial-evidence" : "receipt-evidence");
+    const appendEvidence = (parent, label, source) => {
       const frame = element("div", "receipt-evidence-frame");
       frame.append(element("h3", "", `${label} :`));
       const visual = element("div", "receipt-evidence-visual");
@@ -9354,8 +9373,19 @@ function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, emb
         visual.append(element("span", "", label === "Photo" ? "Aucune photo enregistrée" : "Aucune signature enregistrée"));
       }
       frame.append(visual);
-      evidence.append(frame);
-    });
+      parent.append(frame);
+    };
+    if (groupedInitialEntry) {
+      const photos = element("div", "receipt-initial-photos");
+      photos.style.gridTemplateColumns = `repeat(${initialEntries.length}, minmax(0, 1fr))`;
+      initialEntries.forEach(({ set: receivedSet, movement: receivedMovement }) =>
+        appendEvidence(photos, `${receivedSet.label} - Photo`, receivedMovement.movementPhoto));
+      evidence.append(photos);
+      appendEvidence(evidence, "Signature", movement.signature);
+    } else {
+      [["Photo", movement.movementPhoto], ["Signature", movement.signature]].forEach(([label, source]) =>
+        appendEvidence(evidence, label, source));
+    }
     section.append(evidence);
     page.append(section);
   });
@@ -10958,6 +10988,7 @@ async function addMovement(type, options = {}) {
       ? key.sets.map((set) => {
           if (!setsToEnter.some((pendingSet) => pendingSet.id === set.id)) return set;
           const setEntry = { ...entry, id: set.id === selectedSet.id ? entry.id : createHistoryId(),
+            creationBatchId: entry.id,
             movementPhoto: evidence.movementPhotos?.[set.id] || evidence.movementPhoto || set.photo || "" };
           return {
             ...set,

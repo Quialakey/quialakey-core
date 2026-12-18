@@ -244,6 +244,24 @@ h1 {
   padding: 0 3mm 1mm;
 }
 
+.receipt-initial-evidence {
+  display: block;
+}
+
+.receipt-initial-photos {
+  display: grid;
+  gap: 2mm;
+  margin-bottom: 2mm;
+}
+
+.receipt-initial-photos .receipt-evidence-visual {
+  height: 62mm;
+}
+
+.receipt-initial-evidence > .receipt-evidence-frame .receipt-evidence-visual {
+  height: 28mm;
+}
+
 .receipt-evidence-frame h3 {
   margin: 0 0 0.8mm;
   font-size: 11px;
