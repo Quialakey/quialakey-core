@@ -39,7 +39,7 @@ const sharedProjectMode = rawAgencyConfig.sharedProjectMode === true;
 const agencyLogins = rawAgencyConfig.agencyLogins || {};
 const legacyAgencyLoginCode = String(rawAgencyConfig.agencyLoginCode || "").trim().toUpperCase();
 const supabaseClient = createSupabaseClient();
-const appBuildVersion = "20261218-4";
+const appBuildVersion = "20261218-5";
 const appBuildVersionStorageKey = "cles-app-build-version-v1";
 let appBuildReloadStorageKey = `${browserStorageNamespace}cles-app-build-reload-v1`;
 const appBuildVersionUrl = "app-version.json";
@@ -9389,10 +9389,6 @@ function renderMovementReceipt(receiptWindow, key, set, entry, closeReceipt, emb
     section.append(evidence);
     page.append(section);
   });
-  const stampGroup = element("section", "receipt-stamp-group");
-  stampGroup.append(element("strong", "receipt-stamp-label", "Signature de l'agence :"),
-    element("div", "receipt-stamp"));
-  page.append(stampGroup);
   const footer = element("footer", "receipt-footer");
   const website = element("a", "", "www.quialakey.com");
   website.href = "https://www.quialakey.com";

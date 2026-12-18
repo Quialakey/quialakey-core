@@ -104,12 +104,6 @@ body {
   align-self: center;
 }
 
-.receipt-stamp-group {
-  align-self: flex-start;
-  width: 68mm;
-  margin-top: 0;
-}
-
 .receipt-logo {
   display: block;
   align-self: center;
@@ -129,20 +123,6 @@ body {
   font-size: 12px;
   font-weight: 700;
   text-align: right;
-}
-
-.receipt-stamp-label {
-  display: inline-block;
-  margin-bottom: 2mm;
-  padding-bottom: 2px;
-  border-bottom: 1px solid currentColor;
-  color: #20302b;
-  font-size: 11.5px;
-}
-
-.receipt-stamp {
-  width: 100%;
-  height: 27mm;
 }
 
 h1 {

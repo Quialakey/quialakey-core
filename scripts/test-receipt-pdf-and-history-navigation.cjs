@@ -81,14 +81,13 @@ async function main() {
     await popup.locator(".receipt-page").waitFor();
     const underlineStyles = await popup.evaluate(() => [
       document.querySelector(".receipt-evidence-frame h3"),
-      document.querySelector(".receipt-stamp-label"),
     ].map((node) => ({ decoration: getComputedStyle(node).textDecorationLine,
       border: getComputedStyle(node).borderBottomWidth,
       gap: getComputedStyle(node).paddingBottom })));
     assert.deepEqual(underlineStyles, [
       { decoration: "none", border: "1px", gap: "2px" },
-      { decoration: "none", border: "1px", gap: "2px" },
     ]);
+    assert.equal(await popup.locator(".receipt-stamp-group").count(), 0);
     assert.equal(await popup.locator(".receipt-share-button").textContent(), "Partager");
     const pdfCheck = await popup.evaluate(async () => {
       try { return { size: (await opener.prepareReceiptPdf(window,
